@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Info module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-info">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Info module</h1>
+      <p class="docs-lead">Global reference data — seasonal produce (not team-scoped).</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 8 Authorization</span>
+        <span class="study-tag">Ch. 5 REST</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Read seasonal fruits and vegetables with Greek names, emoji, and season windows. Admin users can update seasons; reads are available to all authenticated users.</p>
+
+      <h2>Backend wiring</h2>
+      <ul>
+        <li><code>info-api</code> / <code>info-runtime</code></li>
+        <li><code>FruitsAndVegetablesSeasonsRestApi</code> — prefix <code>/api/v1/info/…</code></li>
+        <li><code>InfoSeasonsAdminAuthorization</code> — guards POST/PUT/DELETE using configurable admin username list</li>
+        <li><code>InfoExceptionHandler</code></li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Route: <code>/info/seasonal-produce</code> (+ admin update page)</li>
+        <li>Types in <code>seasonal-produce-types.ts</code></li>
+      </ul>
+
+      <h2>Database</h2>
+      <p><code>fruits_and_vegetables_seasons</code> — <strong>no team_id</strong> (shared reference).</p>
+
+      <a class="back-app" href="/info/seasonal-produce">Open Seasonal produce in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

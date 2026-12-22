@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local development — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="local-dev">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Local development</h1>
+
+      <h2 id="native-development">Native development</h2>
+      <p>Run Spring Boot and Next.js on your machine, with PostgreSQL in Docker. Install Java 21, Node.js 22, and Docker with the Compose plugin, then start Docker.</p>
+      <ol>
+        <li>
+          <p>From the repository root, install the frontend dependencies once.</p>
+          <pre><code>(cd app-frontend &amp;&amp; npm ci)</code></pre>
+        </li>
+        <li>
+          <p>Start the backend from the repository root. Gradle starts a dedicated local PostgreSQL container on port <code>31312</code> and waits for it to be ready. Spring Boot listens on port <code>31311</code> and Flyway applies the schema.</p>
+          <pre><code>./gradlew bootRun</code></pre>
+        </li>
+        <li>
+          <p>From the repository root in a second terminal, start the frontend.</p>
+          <pre><code>cd app-frontend &amp;&amp; npm run dev</code></pre>
+        </li>
+        <li>
+          <p>Open <a href="http://127.0.0.1:31410/auth/login">Portfolio Agenda</a>, choose <strong>Signup</strong>, and create a local account. After signing in, use <strong>Teams</strong> in the account menu to create and select a team.</p>
+        </li>
+      </ol>
+      <p>Press <kbd>Ctrl+C</kbd> in each terminal to stop the apps. To stop the development database and keep its data, run this from the repository root.</p>
+      <pre><code>docker compose --project-name portfolio-agenda-dev --project-directory . \
+  -f app-infrastructure/compose/compose.yaml \
+  -f app-infrastructure/compose/compose.native-dev.yaml down</code></pre>
+
+      <h2 id="full-docker-stack">Full Docker stack</h2>
+      <p>To run all three services in Docker, use this command from the repository root, then open <a href="http://127.0.0.1:31410/auth/login">Portfolio Agenda</a>.</p>
+      <pre><code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml up --build</code></pre>
+      <p>See the repository README for build and CI commands.</p>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

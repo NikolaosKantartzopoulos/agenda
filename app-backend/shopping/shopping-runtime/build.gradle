@@ -1,0 +1,10 @@
+plugins {
+    id 'module-runtime.java-conventions'
+    id 'security.java-conventions'
+}
+
+dependencies {
+    implementation project(':app-backend:shopping:shopping-api')
+    implementation project(':app-backend:app-core:auth:auth-runtime')
+    implementation project(':app-backend:app-core:commons')
+}

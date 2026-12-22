@@ -1,0 +1,8 @@
+services:
+  database:
+    ports:
+      - "127.0.0.1:31312:5432"
+
+networks:
+  data:
+    internal: false

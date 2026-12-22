@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimisation — EXPLAIN ANALYZE — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="explain-analyze">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/engineering-studies.html">← Engineering studies</a></p>
+      <span class="badge badge-star">Featured case study</span>
+      <p class="case-study-series">Optimisation</p>
+      <h1>EXPLAIN ANALYZE &amp; sargability</h1>
+      <p class="docs-lead">
+        A real optimisation on the Agenda finances reporting query — from studying PostgreSQL execution plans
+        to a measurable plan change in production code.
+      </p>
+
+      <div class="callout callout-featured">
+        <strong>Context:</strong> This write-up comes from personal study notes (<em>Explain analyze on Schedule App</em>,
+        Relational Databases chapter). I applied the theory on my own app, verified with <code>EXPLAIN ANALYZE</code>,
+        and shipped the fix in <code>CompareRepository.java</code>.
+      </div>
+
+      <h2>What is sargability?</h2>
+      <p>
+        <strong>SARGable</strong> = <strong>S</strong>earch <strong>ARG</strong>ument <strong>ABLE</strong>.
+        A predicate is sargable when the database can use an index because the <em>column</em> appears alone
+        on the left side of the comparison — no functions, casts, or timezone conversions wrapped around it.
+      </p>
+      <p>
+        If you write <code>(transaction_date AT TIME ZONE 'UTC')::date >= '2025-01-01'</code>, PostgreSQL must
+        evaluate that expression for <strong>every row</strong>. The B-tree on <code>(team_id, transaction_date)</code>
+        stores raw timestamps, not converted dates — so the index cannot help.
+      </p>
+
+      <h2>The process I followed</h2>
+      <ol class="process-steps">
+        <li><strong>Studied</strong> query plans and indexing (Interview syllabus Ch. 4 — PostgreSQL &amp; SQL).</li>
+        <li><strong>Noticed</strong> a finances report query filtering <code>financial_transactions</code> by calendar date inside a CTE (<code>tx_sum</code>) used for budget projection / compare analytics.</li>
+        <li><strong>Ran</strong> <code>EXPLAIN ANALYZE</code> on the full report SQL against my dev database — saw <code>Seq Scan on financial_transactions</code> with <strong>795 rows removed by filter</strong>.</li>
+        <li><strong>Diagnosed</strong> non-sargable date predicates: functions on <code>transaction_date</code> blocked index use despite <code>idx_tx_team_date</code> existing.</li>
+        <li><strong>Rewrote</strong> filters: naked column + half-open interval; moved timezone math to bound parameters on the right.</li>
+        <li><strong>Re-ran</strong> <code>EXPLAIN ANALYZE</code> — plan switched to <code>Index Scan using idx_tx_team_date</code>; execution time dropped ~65%.</li>
+        <li><strong>Shipped</strong> the pattern in native queries used by compare rows and budget analysis services.</li>
+      </ol>
+
+      <h2>The problem: hidden sequential scan</h2>
+      <p>The report aggregates transactions in a date range for yearly budget projection. Original filter in the <code>tx_sum</code> CTE:</p>
+      <pre><code>WHERE t.team_id = '…'
+  AND (t.transaction_date AT TIME ZONE 'UTC')::date >= '2025-01-01'
+  AND (t.transaction_date AT TIME ZONE 'UTC')::date <= '2025-01-10'</code></pre>
+      <p><strong>Why this hurt:</strong> even with a composite B-tree index on <code>(team_id, transaction_date)</code>, PostgreSQL performed a <strong>sequential scan</strong> — O(N) — reading every team row and converting timestamps in memory.</p>
+
+      <h2>The fix: naked column + half-open interval</h2>
+      <pre><code>WHERE t.team_id = '…'
+  AND t.transaction_date >= '2025-01-01 00:00:00+00'::timestamptz
+  AND t.transaction_date &lt;  '2025-01-11 00:00:00+00'::timestamptz</code></pre>
+      <p>In Java (<code>CompareRepository</code>) the bound parameters use:</p>
+      <pre><code>AND t.transaction_date >= CAST(:fromDate AS timestamp) AT TIME ZONE 'UTC'
+AND t.transaction_date &lt;  (CAST(:toDate AS timestamp) + INTERVAL '1 day') AT TIME ZONE 'UTC'</code></pre>
+      <ul>
+        <li><strong>Index seek:</strong> untouched <code>transaction_date</code> → B-tree traverse on <code>idx_tx_team_date</code> — O(log N).</li>
+        <li><strong>Half-open interval:</strong> <code>&gt;=</code> start, <code>&lt;</code> midnight of the <em>next</em> day — avoids missing sub-second timestamps (e.g. <code>23:59:59.999</code>) that a <code>&lt;= 23:59:59</code> bound might drop.</li>
+      </ul>
+
+      <h2>EXPLAIN ANALYZE: before vs after</h2>
+      <p>The critical subplan is the scan on <code>financial_transactions</code> inside <code>tx_sum</code>:</p>
+
+      <div class="plan-compare">
+        <div class="plan-box bad">
+          <h4>❌ Before — Seq Scan</h4>
+          <pre>Seq Scan on financial_transactions t
+  Filter: (team_id = '…'
+    AND ((transaction_date AT TIME ZONE 'UTC')::date >= '2025-01-01')
+    AND ((transaction_date AT TIME ZONE 'UTC')::date <= '2025-01-10'))
+  Rows Removed by Filter: 795
+
+Execution Time: 2.526 ms
+Planning Time: 7.809 ms</pre>
+        </div>
+        <div class="plan-box good">
+          <h4>✅ After — Index Scan</h4>
+          <pre>Index Scan using idx_tx_team_date
+  on financial_transactions t
+  Index Cond: (team_id = '…'
+    AND transaction_date >= '2025-01-01 …+02'
+    AND transaction_date &lt; '2025-01-11 …+02')
+
+Execution Time: 0.911 ms
+Planning Time: 2.830 ms</pre>
+        </div>
+      </div>
+
+      <h2>Results</h2>
+      <table>
+        <thead><tr><th>Metric</th><th>Before</th><th>After</th></tr></thead>
+        <tbody>
+          <tr><td>Scan type on <code>financial_transactions</code></td><td>Sequential scan</td><td>Index scan (<code>idx_tx_team_date</code>)</td></tr>
+          <tr><td>Rows examined (filter step)</td><td>795 read, 795 discarded</td><td>Index-bound range only</td></tr>
+          <tr><td>Execution time (full query)</td><td><strong>2.526 ms</strong></td><td><strong>0.911 ms</strong> (~65% faster)</td></tr>
+          <tr><td>Scaling behaviour</td><td>O(N) — degrades with table size</td><td>O(log N) to locate the range, plus work to read matching rows</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <strong>Takeaway:</strong> an index only helps if the query shape matches how the index is stored.
+        Always check the plan with <code>EXPLAIN ANALYZE</code> — a “missing index” is often a non-sargable predicate.
+      </div>
+
+      <h2>Where it lives in the codebase</h2>
+      <table>
+        <thead><tr><th>Artifact</th><th>Location</th></tr></thead>
+        <tbody>
+          <tr><td>Optimised native SQL</td><td><code>CompareRepository.java</code> — <code>compareRows()</code>, <code>projectedYearlyOngoingExpenseRows()</code></td></tr>
+          <tr><td>Index</td><td><code>idx_tx_team_date</code> on <code>(team_id, transaction_date DESC)</code> — Flyway V1</td></tr>
+          <tr><td>Services</td><td><code>BudgetAnalysisService</code>, <code>CompareService</code></td></tr>
+          <tr><td>REST</td><td><code>FinancesAnalyticsRestApi</code> → <code>/api/v1/finances/analytics/compare/…</code>, <code>…/expected-balance</code></td></tr>
+          <tr><td>Frontend</td><td>Finances → Analytics → yearly comparisons, expected balance</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Try it locally</h2>
+      <ol>
+        <li>Create a local account, select a team, and add synthetic transactions</li>
+        <li>Open <strong>Finances → Analytics</strong> — yearly comparisons or expected balance</li>
+        <li>Those screens load data through the optimised aggregation path</li>
+      </ol>
+      <p>
+        Module wiring: <a href="/docs/pages/modules/finances.html">Finances deep dive</a> ·
+        Study map: <a href="/docs/pages/engineering-studies.html">Engineering studies</a>
+      </p>
+
+      <a class="back-app" href="/finances/analytics/yearly-comparisons">Open Finances analytics in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

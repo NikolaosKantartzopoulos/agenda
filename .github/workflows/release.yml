@@ -1,0 +1,81 @@
+name: Publish container images
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve image tags
+        id: image
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ || ${#VERSION} -gt 128 ]]; then
+            echo 'Use a version tag such as v1.0.0 or v1.0.0-rc.1.' >&2
+            exit 1
+          fi
+          scope=both
+          platforms=linux/amd64,linux/arm64
+          revision="sha-$(git rev-parse HEAD)"
+          case "$VERSION" in
+            *-frontend) scope=frontend; platforms=linux/amd64; revision="$revision-amd64" ;;
+            *-backend) scope=backend; platforms=linux/amd64; revision="$revision-amd64" ;;
+          esac
+          {
+            echo "prefix=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+            echo "version=$VERSION"
+            echo "revision=$revision"
+            echo "scope=$scope"
+            echo "platforms=$platforms"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-qemu-action@v3
+        if: steps.image.outputs.scope == 'both'
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Publish backend image
+        if: steps.image.outputs.scope != 'frontend'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: app-infrastructure/docker/backend.Dockerfile
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: true
+          tags: |
+            ${{ steps.image.outputs.prefix }}-backend:${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.prefix }}-backend:${{ steps.image.outputs.revision }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Publish frontend image
+        if: steps.image.outputs.scope != 'backend'
+        uses: docker/build-push-action@v6
+        with:
+          context: app-frontend
+          file: app-infrastructure/docker/frontend.Dockerfile
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: true
+          tags: |
+            ${{ steps.image.outputs.prefix }}-frontend:${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.prefix }}-frontend:${{ steps.image.outputs.revision }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

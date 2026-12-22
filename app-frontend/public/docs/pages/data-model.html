@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data model — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+  <style>.mermaid-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin: 1rem 0 1.5rem; overflow-x: auto; }</style>
+</head>
+<body data-page="data-model">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Data model</h1>
+      <p class="docs-lead">One PostgreSQL schema per deployment. Flyway migrations V1–V15; JPA validates against the live schema.</p>
+
+      <h2>Tenancy: users and teams</h2>
+      <p>
+        Product data is almost always scoped by <strong>team</strong>. Users join teams through <code>agenda_user_teams</code>.
+        Each user stores a <code>currently_active_team</code> pointer — the API resolves this server-side (no <code>{teamId}</code> in every module URL).
+      </p>
+
+      <div class="mermaid-wrap">
+        <pre class="mermaid">
+erDiagram
+  agenda_application_users ||--o{ agenda_user_teams : "belongs to"
+  agenda_application_teams ||--o{ agenda_user_teams : "has members"
+  agenda_application_users }o--|| agenda_application_teams : "currently_active_team"
+  agenda_application_users ||--o{ auth_refresh_tokens : "has"
+        </pre>
+      </div>
+
+      <h2>Team-scoped domains (overview)</h2>
+      <div class="mermaid-wrap">
+        <pre class="mermaid">
+erDiagram
+  agenda_application_teams ||--o{ financial_categories : owns
+  financial_categories ||--o{ financial_subcategories : has
+  financial_subcategories ||--o{ financial_budget_entries : "one per assignee V14"
+  financial_subcategories ||--o{ financial_transactions : has
+  agenda_application_teams ||--o{ financial_yearly_budget : plans
+  agenda_application_teams ||--o{ treasury_account : holds
+  agenda_application_teams ||--o{ event_entry_series : schedules
+  event_entry_series ||--o{ event_entries : contains
+  event_entries ||--o{ event_entry_users : participants
+  agenda_application_teams ||--o{ note_folder : organizes
+  agenda_application_teams ||--o{ shopping_category : lists
+  shopping_category ||--o{ shopping_subcategory : has
+  shopping_subcategory ||--o{ shopping_item : has
+  agenda_application_teams ||--o{ health_daily_logs : logs
+  agenda_application_teams ||--o{ targets : tracks
+  agenda_application_teams ||--o{ recipes : stores
+        </pre>
+      </div>
+
+      <h2>Tables by domain</h2>
+      <table>
+        <thead><tr><th>Domain</th><th>Main tables</th><th>Scope</th></tr></thead>
+        <tbody>
+          <tr><td>Auth</td><td><code>agenda_application_users</code>, <code>agenda_user_teams</code>, <code>auth_refresh_tokens</code></td><td>user + membership</td></tr>
+          <tr><td>Finances</td><td>categories, subcategories, <code>financial_budget_entries</code>, transactions, <code>financial_yearly_budget</code>, treasury_*</td><td><code>team_id</code></td></tr>
+          <tr><td>Calendar</td><td><code>event_entry_series</code>, <code>event_entries</code>, <code>event_entry_users</code></td><td>series → team; users on events</td></tr>
+          <tr><td>Notes</td><td><code>note_folder</code>, <code>note_entry</code>, link table</td><td><code>team_id</code></td></tr>
+          <tr><td>Shopping</td><td>category → subcategory → item</td><td>category → <code>team_id</code></td></tr>
+          <tr><td>Health</td><td><code>health_daily_logs</code>, <code>health_user_targets</code>, <code>health_macro_ranges</code></td><td>team + user</td></tr>
+          <tr><td>Targets</td><td><code>targets</code></td><td>team + user</td></tr>
+          <tr><td>Recipes</td><td><code>recipes</code></td><td><code>team_id</code></td></tr>
+          <tr><td>Info</td><td><code>fruits_and_vegetables_seasons</code></td><td><strong>global</strong> (no team)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Finances hierarchy</h2>
+      <div class="flow">team
+ └── financial_category
+      └── financial_subcategory
+           ├── financial_budget_entry  ← unique (team_id, subcategory_id, assignee) since V14
+           └── financial_transaction
+financial_yearly_budget (team + fiscal_year)
+ └── financial_yearly_budget_lines → financial_budget_entry
+treasury_account → treasury_snapshot</div>
+
+      <h2>Calendar hierarchy</h2>
+      <div class="flow">team
+ └── event_entry_series
+      └── event_entry
+           └── event_entry_users (team member usernames)</div>
+
+      <h2>Migration timeline</h2>
+      <table>
+        <thead><tr><th>Version</th><th>Added</th></tr></thead>
+        <tbody>
+          <tr><td>V1</td><td>Users, teams, finances core, treasury, yearly budget</td></tr>
+          <tr><td>V2</td><td>Shopping</td></tr>
+          <tr><td>V3</td><td>Info seasons (global)</td></tr>
+          <tr><td>V5</td><td>Calendar</td></tr>
+          <tr><td>V6</td><td>Notes</td></tr>
+          <tr><td>V8</td><td>Recipes</td></tr>
+          <tr><td>V9</td><td>Targets</td></tr>
+          <tr><td>V10</td><td>Notes <code>team_id</code></td></tr>
+          <tr><td>V11</td><td>Health</td></tr>
+          <tr><td>V13</td><td>Budget entry one row per subcategory per team (superseded by V14)</td></tr>
+          <tr><td>V14</td><td>Budget entry one row per assignee per subcategory; renames (<code>budget_entries</code> → <code>financial_budget_entries</code>, <code>user_teams</code> → <code>agenda_user_teams</code>, <code>yearly_budget</code> → <code>financial_yearly_budget</code>); drop <code>invert_transaction_type</code></td></tr>
+          <tr><td>V15</td><td>Concurrency constraints — shopping CI unique names; global CI team name; calendar “To do” series partial unique; optimistic <code>version</code> on targets, finances, calendar, shopping — <a href="/docs/pages/concurrency-hardening.html">case study</a></td></tr>
+        </tbody>
+      </table>
+      <p>Source: <code>app-backend/app-core/database/src/main/resources/db/migration/</code></p>
+
+      <p>Related: <a href="/docs/pages/decisions.html">Active team decision</a> · <a href="/docs/pages/engineering-studies.html">Engineering studies</a> · <a href="/docs/pages/backend.html">Backend</a></p>
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>mermaid.initialize({ startOnLoad: true, theme: 'dark' });</script>
+</body>
+</html>

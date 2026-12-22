@@ -1,0 +1,28 @@
+plugins {
+    id 'common.java-conventions'
+    id 'test.java-conventions'
+}
+
+dependencies {
+    // ***** Model mapper *****
+    implementation libs.modelmapper                     // Object mapping utility
+
+    // ***** Lombok *****
+    compileOnly libs.lombok
+    annotationProcessor libs.lombok
+    annotationProcessor libs.lombok.mapstruct.binding
+    implementation libs.spring.boot.validation
+}
+
+bootRun {
+    enabled = false
+}
+
+bootJar {
+    enabled = false
+}
+
+jar {
+    enabled = true
+    archiveClassifier = ''
+}

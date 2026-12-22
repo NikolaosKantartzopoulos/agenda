@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Key decisions — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="decisions">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Key decisions</h1>
+      <p class="docs-lead">Why the codebase looks the way it does — architecture decision record (ADR) style.</p>
+
+      <h2>1. api + runtime Gradle modules</h2>
+      <p><strong>Decision:</strong> Split each domain into <code>*-api</code> (interfaces + DTOs) and <code>*-runtime</code> (controllers, services, JPA).</p>
+      <p><strong>Why:</strong> Thin REST layer; testable business contracts; clear boundaries after a major Phase 2 refactor.</p>
+      <p><strong>Trade-off:</strong> More modules than a typical Spring monolith.</p>
+
+      <h2>2. Active team on the server</h2>
+      <p><strong>Decision:</strong> Module URLs are <code>/api/v1/&lt;module&gt;/…</code> without <code>{teamId}</code>. Server resolves team from session (<code>@ActiveTeamId</code>).</p>
+      <p><strong>Why:</strong> Simpler frontend; one team-switch API instead of rewriting every hook’s paths.</p>
+      <p><strong>Rejected:</strong> Team ID in every URL — noisy and duplicated authorization.</p>
+
+      <h2>3. Shared error envelope</h2>
+      <p><strong>Decision:</strong> All errors return RFC 9457 <code>ProblemDetail</code> (<code>application/problem+json</code>; obsoletes RFC 7807, same wire format) with extensions <code>errorCode</code>, <code>traceId</code>, optional <code>fieldErrors</code>/<code>meta</code>, via <code>GlobalExceptionHandler</code> and per-module <code>@ControllerAdvice</code> using <code>ApplicationExceptionResponses</code> for typed <code>ApplicationException</code> subclasses.</p>
+      <p><strong>Why:</strong> Current IETF standard (RFC 9457) aligned with Spring <code>ProblemDetail</code>; <code>apiErrorPayloadFromBody</code> maps to the internal shape domain mappers use; server-only <code>logContext</code> stays in logs; 500s always logged with correlation ID.</p>
+
+      <h2>4. Versioned container images</h2>
+      <p>The release workflow builds both images from one revision after CI passes. Compose can build from source or pull the matched image pair.</p>
+
+      <h2>5. Same-origin authentication</h2>
+      <p>Next.js forwards <code>/api</code> requests to the backend without exposing its port. The browser receives host-only cookies.</p>
+
+      <h2>6. Health, metrics, and logs</h2>
+      <p>Spring Actuator and Micrometer provide backend health and aggregate metrics. Compose checks readiness and leaves the metrics endpoints on the internal network.</p>
+
+      <h2>7. Central Flyway module</h2>
+      <p><strong>Decision:</strong> All migrations in <code>app-core/database</code>.</p>
+      <p><strong>Why:</strong> Single schema timeline; entities still live in domain runtime modules.</p>
+
+      <h2>8. Tests deferred</h2>
+      <p><strong>Decision:</strong> CI compiles and builds FE; no <code>./gradlew check</code> yet.</p>
+      <p><strong>Why:</strong> Operational trust and API consistency shipped first — tests planned before calling the project fully hardened.</p>
+
+      <h2>9. Concurrency: validators + DB constraints + optimistic locking</h2>
+      <p><strong>Decision:</strong> Duplicate-create protection uses validators, PostgreSQL unique indexes, and <code>*DataIntegrityMapper</code> on flush races. Contested updates use <code>@Version</code> (<code>CONCURRENT_UPDATE</code> → 409). Pessimistic <code>FOR UPDATE</code> only for refresh-token rotation and team rename.</p>
+      <p><strong>Why:</strong> Indexes are the race arbiter; optimistic locking avoids holding locks on every edit; DIV mappers prevent raw 500s on concurrent duplicates.</p>
+      <p><strong>Case study:</strong> <a href="/docs/pages/concurrency-hardening.html">Concurrency hardening &amp; query optimisation</a> (Flyway V15).</p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

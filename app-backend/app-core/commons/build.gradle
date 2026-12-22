@@ -1,0 +1,17 @@
+plugins {
+    id 'common.java-conventions'
+    id 'module-api.java-conventions'
+    id 'module-runtime.java-conventions'
+}
+
+dependencies {
+    implementation libs.spring.boot.aop
+}
+
+bootRun {
+    enabled = false
+}
+
+bootJar {
+    enabled = false
+}

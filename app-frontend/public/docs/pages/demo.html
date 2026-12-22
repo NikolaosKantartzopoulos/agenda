@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>First run — Portfolio Agenda</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="demo">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>First run</h1>
+      <h2>Explore the hosted demo</h2>
+      <p>Use the shared credentials shown on the login page. Signup is disabled. The demo starts in English on a new browser and remembers a language you select in Settings. Use fictional records when trying the shared workspace.</p>
+      <ul>
+        <li><strong>Sign in:</strong> The login page links to the security, architecture, deployment, and testing guides.</li>
+        <li><strong>Home:</strong> Open the speed guide at the bottom right for the <a href="/docs/pages/home-page-optimization.html">dashboard request flow</a>.</li>
+        <li><strong>Calendar:</strong> Open the speed guide for the <a href="/docs/pages/calendar-page-optimization.html">calendar request flow</a>.</li>
+        <li><strong>Finances:</strong> Open the monthly report wizard and choose a date range. The report guide explains the <a href="/docs/pages/explain-analyze-sargability.html">queries behind the report</a>.</li>
+        <li><strong>Health:</strong> Open Graphs and its guide to see how <a href="/docs/pages/modules/health.html">daily logs become charts</a>.</li>
+      </ul>
+      <p>The hosted sample dates advance daily. See <a href="/docs/pages/schedulers.html#demo-date-rollover">how demo date rollover works</a>.</p>
+
+      <h2>Run a sample team locally</h2>
+      <pre><code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.demo.yaml up --build --wait</code></pre>
+      <p>Open the local demo at <code>http://127.0.0.1:31420</code> and use the generated credentials on the login page. Follow the tutorial signs or open Calendar, Finances, or Health to see the sample records. Signup is disabled in demo mode.</p>
+      <p>The local demo generates fictional records on first launch and advances their business dates each day while it is running.</p>
+      <p>To view demo metrics, enable the optional <a href="/docs/pages/observability.html">Grafana and Prometheus profile</a>.</p>
+
+      <h2>Run your own standalone instance</h2>
+      <ol>
+        <li>Start the stack with <code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml up --build</code>.</li>
+        <li>On your standalone instance at <a href="http://127.0.0.1:31410/auth/signup">127.0.0.1:31410</a>, choose Signup, create an account, and sign in.</li>
+        <li>On the dashboard, open <a href="/settings/users/me/teams">Teams</a>. Create a team and select it as active.</li>
+        <li>Add a calendar event, a goal, a note, a shopping item, or a recipe.</li>
+        <li>For a first transaction, create a category, subcategory, and budget entry. Record a transaction and check its monthly report.</li>
+        <li>For a first meal, create a food and record a portion in a daily health log.</li>
+      </ol>
+      <p>See <a href="/docs/pages/infrastructure.html">CI, releases, and deployment</a> for the versioned images. The Finance LLM workflow copies selected financial information to your clipboard. Use synthetic records when trying an export with an external service.</p>
+  </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

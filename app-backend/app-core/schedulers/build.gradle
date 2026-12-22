@@ -1,0 +1,32 @@
+plugins {
+    id 'common.java-conventions'
+    id 'test.java-conventions'
+}
+
+dependencies {
+    implementation libs.spring.boot.cache
+    implementation libs.spring.boot.jpa
+    implementation libs.spring.boot.mail
+    compileOnly libs.lombok
+    annotationProcessor libs.lombok
+
+    implementation project(':app-backend:app-core:commons')
+    implementation project(':app-backend:app-core:auth:auth-api')
+    implementation project(':app-backend:app-core:auth:auth-runtime')
+    implementation project(':app-backend:calendar:calendar-api')
+    implementation project(':app-backend:calendar:calendar-runtime')
+    implementation project(':app-backend:finances:finances-runtime')
+    implementation project(':app-backend:targets:targets-runtime')
+}
+
+bootRun {
+    enabled = false
+}
+
+bootJar {
+    enabled = false
+}
+
+jar {
+    enabled = true
+}

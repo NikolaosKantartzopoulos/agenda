@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trade-offs & roadmap — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="roadmap">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Trade-offs &amp; roadmap</h1>
+      <p class="docs-lead">What is production-ready today and what is intentionally still open.</p>
+
+      <h2>Strengths</h2>
+      <ul>
+        <li>Modular backend (api/runtime) with unified RFC 9457 error envelope</li>
+        <li>Versioned container images and repeatable Compose deployment</li>
+        <li>Server-side active team — simpler API for clients</li>
+        <li>Flyway migrations through V15 (live on prod)</li>
+        <li>CI compile + frontend build on every push to main</li>
+      </ul>
+
+      <h2>Known gaps</h2>
+      <table>
+        <thead><tr><th>Area</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Backend unit tests (Spock)</td><td>In progress — validators/converters in <code>*-runtime</code>; <code>./gradlew build</code> in CI</td></tr>
+          <tr><td>Integration tests (Testcontainers)</td><td>In progress — auth login + finances CRUD in <code>webapp</code></td></tr>
+          <tr><td>Frontend automated tests</td><td>Node-based frontend logic tests and a TypeScript check in CI</td></tr>
+          <tr><td>JaCoCo 80% gate</td><td>Wired — per-module enrollment in <code>gradle/coverage.gradle</code></td></tr>
+          <tr><td>Auth rate limiting</td><td>Done (login/refresh per-IP)</td></tr>
+          <tr><td>FE error mappers on all pages</td><td>Mostly done — shared <code>moduleFetch</code> + <code>apiErrorFromUnknown</code>; finances API in <code>finances/_api/</code></td></tr>
+          <tr><td>FE build quality gates</td><td>Done — TS + ESLint at build; <code>lint:strict</code> for <code>any</code> debt</td></tr>
+          <tr><td>Pinned prod image tags</td><td>Partial — still uses <code>:latest</code> / <code>:portfolio</code></td></tr>
+          <tr><td>ShedLock / distributed cache</td><td>Only needed if replicas &gt; 1</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Suggested reading order</h2>
+      <ol>
+        <li><a href="/docs/pages/overview.html">Overview</a> → <a href="/docs/pages/product.html">Product</a> → <a href="/docs/pages/data-model.html">Data model</a> → <a href="/docs/pages/architecture.html">Architecture</a></li>
+        <li><a href="/docs/pages/decisions.html">Decisions</a> → <a href="/docs/pages/security.html">Security</a> → <a href="/docs/pages/testing.html">Testing &amp; QA</a></li>
+        <li><a href="/docs/pages/local-dev.html">Local development</a> if you want to run the repo</li>
+        <li>Backend / Frontend / Infrastructure as needed</li>
+      </ol>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

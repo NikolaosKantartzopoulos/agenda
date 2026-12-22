@@ -1,0 +1,16 @@
+plugins {
+    id 'common.java-conventions'
+    id 'org.springframework.boot' apply false
+}
+
+dependencies {
+    implementation libs.spring.boot.jpa       // for @EnableJpaAuditing and Spring Data JPA
+    annotationProcessor libs.spring.boot.configuration.processor
+}
+
+bootRun {
+    enabled = false
+}
+
+tasks.named('bootJar') { enabled = false } // in case applied via conventions
+tasks.named('jar')    { enabled = true  }

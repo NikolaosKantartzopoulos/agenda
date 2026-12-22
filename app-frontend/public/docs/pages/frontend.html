@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frontend — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="frontend">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Frontend</h1>
+      <p class="docs-lead">Next.js 16.2 App Router, React 19.2, MUI 9, TanStack Query v5 — cookie-based auth against the Spring API.</p>
+
+      <h2>Layout</h2>
+      <table>
+        <thead><tr><th>Path</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>src/app/(public)/</code></td><td>Login and signup</td></tr>
+          <tr><td><code>src/app/(protected)/</code></td><td>Authenticated app — one folder per domain</td></tr>
+          <tr><td><code>src/lib/</code></td><td><code>apiFetch</code>, <code>moduleFetch</code>, auth helpers, error mappers</td></tr>
+          <tr><td><code>src/components/</code></td><td>Navbar, layout shell, <code>feedback/</code> (ErrorBanner, ConfirmDialog)</td></tr>
+          <tr><td><code>finances/_hooks/</code></td><td>Finances domain hooks (<code>useFinances</code>, controllers)</td></tr>
+          <tr><td><code>finances/_api/</code></td><td>Finances REST clients (transactions, yearly budget, analytics, treasury, …)</td></tr>
+          <tr><td><code>public/docs/</code></td><td>Static portfolio documentation (this site)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Same-origin API</h2>
+      <p><code>apiFetch.ts</code> exports <code>API_BASE</code>. In Compose the browser calls <code>/api</code> on the frontend origin, and Next.js rewrites those requests to <code>http://backend:31311/api</code>. The frontend container configures the upstream with <code>INTERNAL_API_BASE_URL</code>.</p>
+      <p>Domain clients use <code>moduleFetch</code> for typed JSON and consistent error handling. The browser uses host-only cookies for authentication.</p>
+
+      <h2>Error handling</h2>
+      <p><code>apiFetch</code> accepts <code>application/problem+json</code>. <code>errorCore</code> maps RFC 9457 bodies to a normalized shape; <code>apiErrorFromUnknown</code> bridges thrown errors in route hooks. Per-module mappers (<code>financesErrors</code>, <code>healthErrors</code>, <code>notesErrors</code>, <code>recipesErrors</code>, …) feed <code>use*Error</code> hooks. Shared <code>ErrorBanner</code> and <code>ConfirmDialog</code> live under <code>components/feedback/</code>. Health list/cycling pages use <code>useHealthError</code> + <code>ErrorBanner</code>.</p>
+
+      <h2>Known gaps (Phase 4)</h2>
+      <ul>
+        <li>CI runs <code>npm run typecheck</code> and the production build. Run <code>npm run lint</code> separately.</li>
+        <li>Finances — mega-pages split (incl. yearly-budget finalize, history-chart, users analytics, treasury); optional dedup of <code>lib/finances-api</code> vs <code>finances/_api/</code></li>
+        <li>Shopping / calendar — mega-pages split complete (incl. calendar create, series)</li>
+        <li>Upgraded to Next.js 16 and MUI 9 (<code>slotProps</code>, system props in <code>sx</code>)</li>
+        <li>Frontend logic tests run with <code>npm test</code></li>
+      </ul>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

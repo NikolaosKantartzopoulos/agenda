@@ -1,0 +1,20 @@
+dependencies {
+    implementation project(':app-backend:app-core:auth:auth-api')
+    implementation(libs.spring.boot.security)
+    implementation(libs.jjwt.api)
+    implementation(libs.jjwt.impl)
+    implementation(libs.jjwt.jackson)
+}
+
+bootRun {
+    enabled = false
+}
+
+bootJar {
+    enabled = false
+}
+
+jar {
+    enabled = true
+    archiveClassifier = ''
+}

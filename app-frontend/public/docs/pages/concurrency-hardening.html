@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimisation — Concurrency hardening — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="concurrency-hardening">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/engineering-studies.html">← Engineering studies</a></p>
+      <span class="badge badge-star">Correctness &amp; performance case study</span>
+      <p class="case-study-series">Optimisation</p>
+      <h1>Concurrency hardening &amp; query optimisation</h1>
+      <p class="docs-lead">
+        Product domains used <strong>check-then-act</strong> with optional <code>SELECT … FOR UPDATE</code>.
+        Under concurrent tabs or users that caused duplicate rows, raw 500s, silent lost updates, and
+        unnecessary lock queries. It was fixed with a <strong>three-layer pattern</strong>
+        (validator → unique index → DIV mapper), <strong>optimistic locking</strong> for updates,
+        and pessimistic locks were removed where indexes and <code>@Version</code> are enough.
+      </p>
+
+      <div class="callout callout-featured">
+        <strong>TL;DR — Optimisation</strong>
+        <table style="margin-top: 1rem;">
+          <thead><tr><th>Problem</th><th>Approach</th><th>Modules</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Duplicate creates (race past validator)</td>
+              <td>CI unique indexes + <code>*DataIntegrityMapper</code> → typed 409</td>
+              <td>shopping, auth (teams), calendar (To do series), health (daily log)</td>
+            </tr>
+            <tr>
+              <td>Lost updates on edit</td>
+              <td><code>@Version</code> + <code>CONCURRENT_UPDATE</code> (409)</td>
+              <td>finances, calendar, shopping, targets</td>
+            </tr>
+            <tr>
+              <td>Extra <code>FOR UPDATE</code> queries</td>
+              <td>Removed team/parent locks; optimistic paths instead</td>
+              <td>shopping, finances, calendar, health create</td>
+            </tr>
+            <tr>
+              <td>Budget ensure N+1 reloads</td>
+              <td><code>createBudgetEntryForOwnedSubcategory(team, sub)</code> batch reuse</td>
+              <td>finances</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top: 0.75rem; margin-bottom: 0;">
+          Schema: Flyway <strong>V15</strong> (<code>V15__concurrency_constraints.sql</code>).
+          FE: domain <code>*Errors.ts</code> mappers derive inline field errors from <code>errorCode</code>, not backend <code>fieldErrors</code>.
+        </p>
+      </div>
+
+      <h2>The failure modes</h2>
+      <table>
+        <thead><tr><th>Mode</th><th>What went wrong</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Duplicate create</strong></td>
+            <td>Two requests pass Java validation; both insert</td>
+            <td>Same shopping category name from two tabs</td>
+          </tr>
+          <tr>
+            <td><strong>Lost update</strong></td>
+            <td>Last writer wins; earlier edit discarded silently</td>
+            <td>Two users editing the same budget entry</td>
+          </tr>
+          <tr>
+            <td><strong>Lock overhead</strong></td>
+            <td><code>FOR UPDATE</code> on every mutation widens transactions</td>
+            <td>Shopping locked the team row for item toggle</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Three-layer pattern (duplicate creates)</h2>
+      <div class="flow">Client POST
+    ↓
+Service validator → typed {Domain}Exception (fast path, friendly message)
+    ↓
+repository.save() / flush
+    ↓
+PostgreSQL unique index (final arbiter under race)
+    ↓
+DataIntegrityViolationException
+    ↓
+*DataIntegrityMapper → same typed error as validator
+    ↓
+*ExceptionHandler → RFC 9457 ProblemDetail (409)
+    ↓
+FE *Errors.ts → Alert or inline field error</div>
+
+      <p>
+        Validators intentionally <strong>do not</strong> send <code>fieldErrors</code> for business duplicates anymore.
+        The frontend maps codes like <code>display_name_in_use</code> or <code>team_already_exists</code> to the correct input field.
+      </p>
+
+      <h2>Optimistic locking (lost updates)</h2>
+      <p>
+        Frequently updated rows got a <code>version BIGINT NOT NULL DEFAULT 0</code> column (V15).
+        Hibernate <code>@Version</code> increments on successful UPDATE; concurrent writers get
+        <code>OptimisticLockingFailureException</code> → <code>concurrent_update</code> (HTTP 409).
+      </p>
+      <table>
+        <thead><tr><th>Module</th><th>Versioned entities</th></tr></thead>
+        <tbody>
+          <tr><td><strong>finances</strong></td><td>category, subcategory, budget entry, transaction</td></tr>
+          <tr><td><strong>calendar</strong></td><td>event entry, event entry series</td></tr>
+          <tr><td><strong>shopping</strong></td><td>category, subcategory, item</td></tr>
+          <tr><td><strong>targets</strong></td><td>target (<code>target_concurrent_update</code>)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Query optimisation — fewer pessimistic locks</h2>
+      <table>
+        <thead><tr><th>Before</th><th>After</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Shopping: <code>findByTeamIdForUpdate</code> on every CRUD</td>
+            <td>No team lock; <code>@Version</code> on shopping entities</td>
+          </tr>
+          <tr>
+            <td>Finances / calendar: pessimistic load before update</td>
+            <td><code>@Version</code> only</td>
+          </tr>
+          <tr>
+            <td>Health create: lock team row</td>
+            <td><code>findById</code>; <code>team_not_found</code> when missing</td>
+          </tr>
+          <tr>
+            <td>Budget ensure: reload team + subcategory per entry</td>
+            <td><code>createBudgetEntryForOwnedSubcategory(team, sub)</code> reuses loaded rows</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Pessimistic locks kept on purpose</h3>
+      <ul>
+        <li><strong>Refresh token rotation</strong> — <code>findByJtiForUpdate</code> prevents double-rotation of the same token.</li>
+        <li><strong>Team rename</strong> — <code>findByTeamIdForUpdate</code> serializes renames against the global CI unique index on <code>team_name</code>.</li>
+      </ul>
+
+      <h2>Transaction ↔ budget entry reassert</h2>
+      <p>
+        Financial transaction create/update links a budget entry by ID. A concurrent edit could change that entry's team or frequency after the initial check.
+        <code>TransactionBudgetEntryValidator.reassertStillValid()</code> re-reads the row immediately before flush so mismatches surface as typed finances errors
+        (<code>TRANSACTION_BUDGET_ENTRY_TEAM_MISMATCH</code>, <code>TRANSACTION_BUDGET_ENTRY_FREQUENCY_MISMATCH</code>) instead of a silently invalid link.
+        Bulk delete uses atomic <code>bulkDeleteByTeamAndFreqAndIdIn</code> and compares eligibility before/after for accurate deleted vs failed IDs.
+      </p>
+
+      <h2>Flyway V15</h2>
+      <p>Single script <code>V15__concurrency_constraints.sql</code> in <code>app-core/database</code>:</p>
+      <ul>
+        <li>Shopping CI unique indexes (category / subcategory / item names)</li>
+        <li>Auth <code>uq_agenda_team_name_ci</code></li>
+        <li>Calendar partial unique <code>uq_event_series_team_todo_ci</code> (one “To do” series per team)</li>
+        <li><code>version</code> columns on targets, finances (4 tables), calendar (2), shopping (3)</li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <table>
+        <thead><tr><th>Code</th><th>UX</th></tr></thead>
+        <tbody>
+          <tr><td><code>display_name_in_use</code>, <code>team_already_exists</code>, <code>series_already_exists</code></td><td>Inline field error on name/title</td></tr>
+          <tr><td><code>concurrent_update</code>, <code>target_concurrent_update</code></td><td>Warning alert — refresh and retry</td></tr>
+          <tr><td><code>daily_log_already_exists</code>, <code>team_not_found</code></td><td>Health create/edit alerts</td></tr>
+          <tr><td><code>data_integrity</code></td><td>Generic conflict fallback</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Hooks: <code>useShoppingError</code>, <code>useTargetsError</code>, <code>useHealthError</code>, <code>useTeamErrors</code>.
+        Team rename uses <code>EditableHeader.mapSaveError</code> for inline duplicate-name feedback.
+      </p>
+
+      <h2>Key files</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>Location</th></tr></thead>
+        <tbody>
+          <tr><td>Migration</td><td><code>app-core/database/.../V15__concurrency_constraints.sql</code></td></tr>
+          <tr><td>DIV mappers</td><td><code>{domain}-runtime/.../support/*DataIntegrityMapper.java</code></td></tr>
+          <tr><td>Handlers</td><td><code>*ExceptionHandler</code> — DIV + optimistic lock handlers</td></tr>
+          <tr><td>Budget batch</td><td><code>BudgetEntryServiceImpl</code></td></tr>
+          <tr><td>Transaction link</td><td><code>TransactionBudgetEntryValidator</code> — <code>resolve()</code> + <code>reassertStillValid()</code></td></tr>
+          <tr><td>FE mappers</td><td><code>src/lib/errors/*Errors.ts</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2>Lesson</h2>
+      <p>
+        Treat <strong>database constraints as the source of truth</strong> for uniqueness; use validators for fast,
+        friendly failures; map DIV to the same codes when races lose. Prefer <strong>optimistic locking</strong>
+        over blanket <code>FOR UPDATE</code> for contested updates. Keep pessimistic locks only where true
+        serialisation is required.
+      </p>
+
+      <p>
+        Related:
+        <a href="/docs/pages/backend.html#error-contract">API error contract</a> ·
+        <a href="/docs/pages/data-model.html">Data model &amp; Flyway</a> ·
+        <a href="/docs/pages/home-page-optimization.html">Home page optimisation</a> ·
+        <a href="/docs/pages/engineering-studies.html">Engineering studies</a>
+      </p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

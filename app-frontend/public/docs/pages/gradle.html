@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gradle &amp; build — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="gradle">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Gradle &amp; build</h1>
+      <p class="docs-lead">
+        Why Gradle, how the multi-module layout is wired, convention plugins in <code>buildSrc/</code>,
+        and the commands you run day to day.
+      </p>
+
+      <h2>Why Gradle</h2>
+      <p>
+        <strong>Gradle</strong> was chosen as the backend build tool for this monorepo. The project has
+        twenty-plus Java modules (api/runtime pairs per domain, shared platform code, and infra tasks),
+        so a build system that scales with module count mattered more than a single-module default.
+      </p>
+      <ul>
+        <li><strong>Multi-project composition</strong> — one runnable <code>bootJar</code> in <code>webapp</code> assembled from library modules; domains stay isolated without separate deployables.</li>
+        <li><strong>Convention plugins</strong> — shared behaviour lives in <code>buildSrc/</code> precompiled scripts (<code>module-api</code>, <code>module-runtime</code>, …) instead of copy-pasted <code>build.gradle</code> blocks.</li>
+        <li><strong>Version catalog</strong> — dependency versions centralised in <code>gradle/libs.versions.toml</code> (Spring Boot 4, Flyway, PostgreSQL driver, JWT, etc.).</li>
+        <li><strong>Configuration cache</strong> — enabled in <code>gradle.properties</code> for faster repeat builds (Gradle 9.2 wrapper).</li>
+        <li><strong>Spring Boot integration</strong> — layered <code>bootJar</code> for faster Docker rebuilds; profile-aware <code>bootRun</code> for local dev.</li>
+        <li><strong>Custom tasks</strong> — Gradle orchestrates local Postgres (<code>dockerUp</code>, <code>waitForPostgres</code>) and image build/push (<code>pushLatestBackendImage</code>) without a separate Makefile.</li>
+        <li><strong>Auto-discovery</strong> — <code>settings.gradle</code> walks the tree and includes any directory with a <code>build.gradle</code>, so new domain modules are picked up without editing a central manifest.</li>
+      </ul>
+
+      <h2>Project layout</h2>
+      <div class="flow">schedule/  (rootProject)
+├── settings.gradle          auto-include subprojects (max depth 4)
+├── build.gradle             root plugins (Spring BOM aliases only)
+├── gradle/libs.versions.toml
+├── buildSrc/                precompiled convention plugins + utilities
+├── app-backend/
+│   ├── app-core/
+│   │   ├── webapp/          ← only bootJar / bootRun entry
+│   │   ├── database/        Flyway migrations (runtime JAR on classpath)
+│   │   ├── commons/, config/, auth/
+│   └── &lt;domain&gt;/&lt;domain&gt;-api, &lt;domain&gt;-runtime
+└── docker/                 Container build and startup scripts</div>
+
+      <p>
+        Gradle project paths use colons, e.g.
+        <code>:app-backend:finances:finances-runtime</code>.
+        Only <code>app-backend/app-core/webapp</code> produces the deployable Spring Boot JAR;
+        every other backend module is a plain library JAR depended on by <code>webapp</code>.
+      </p>
+
+      <h2>Module discovery</h2>
+      <p>
+        <code>settings.gradle</code> traverses the repo (skipping <code>build</code>, <code>node_modules</code>,
+        dot-directories, etc.) and calls <code>include</code> for each folder that contains
+        <code>build.gradle</code> or <code>build.gradle.kts</code>. Adding a new domain pair means
+        creating the directories with their own <code>build.gradle</code> files — no manual
+        <code>include</code> line at the root.
+      </p>
+
+      <h2>Convention plugins (<code>buildSrc/</code>)</h2>
+      <p>Precompiled Groovy scripts under <code>buildSrc/src/main/groovy/</code> apply consistent defaults:</p>
+      <table>
+        <thead><tr><th>Plugin id</th><th>Applied to</th><th>What it sets up</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>common.java-conventions</code></td>
+            <td><code>webapp</code>, <code>database</code></td>
+            <td>Java 21 toolchain (BellSoft), Spring Boot plugin, Checkstyle + CodeNarc, group/version</td>
+          </tr>
+          <tr>
+            <td><code>module.java-conventions</code></td>
+            <td>Base for api/runtime</td>
+            <td>Library JAR only (<code>bootJar</code>/<code>bootRun</code> disabled), Lombok, ModelMapper, validation</td>
+          </tr>
+          <tr>
+            <td><code>module-api.java-conventions</code></td>
+            <td><code>*-api</code> modules</td>
+            <td>Contract layer — springdoc + validation; no Spring Web or JPA</td>
+          </tr>
+          <tr>
+            <td><code>module-runtime.java-conventions</code></td>
+            <td><code>*-runtime</code> modules</td>
+            <td>WebMVC + JPA starters for controllers, services, entities</td>
+          </tr>
+          <tr>
+            <td><code>security.java-conventions</code></td>
+            <td><code>auth-runtime</code>, domain runtimes that need JWT</td>
+            <td>Spring Security + JJWT dependencies</td>
+          </tr>
+          <tr>
+            <td><code>database.java-conventions</code></td>
+            <td><code>app-core/database</code></td>
+            <td>Flyway core + PostgreSQL driver; library JAR packaging migrations on the classpath</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Domain <code>build.gradle</code> files stay small: pick a convention plugin, declare
+        <code>project(...)</code> dependencies, occasionally add a domain-specific library.
+      </p>
+
+      <h2>Composition: <code>webapp</code></h2>
+      <p>
+        <code>app-backend/app-core/webapp/build.gradle</code> is the assembly point. It depends on every
+        domain <code>*-api</code> and <code>*-runtime</code> module plus <code>commons</code>,
+        <code>config</code>, and <code>auth</code>. The <code>database</code> module is
+        <code>runtimeOnly</code> so Flyway scripts ship inside the fat JAR without leaking migration APIs
+        to compile-time code.
+      </p>
+      <p>Local dev tasks registered on <code>webapp</code>:</p>
+      <ul>
+        <li><code>waitForPostgres</code> — waits until the dev dump restore finishes</li>
+        <li><code>bootRun</code> — depends on Postgres readiness; active profile from <code>-Pprofiles=…</code> (default <code>dev</code>)</li>
+      </ul>
+      <p>
+        <code>bootJar</code> enables Spring Boot’s <strong>layered layout</strong> so Docker builds cache
+        dependency layers separately from application code.
+      </p>
+
+      <h2 id="flyway">Flyway &amp; schema migrations</h2>
+      <p>
+        All SQL migrations live in a single Gradle module:
+        <code>app-backend/app-core/database</code>, under
+        <code>src/main/resources/db/migration/</code> (<strong>V1</strong> through <strong>V14</strong>).
+        This keeps one linear schema timeline even though JPA entities are spread across domain runtime modules.
+      </p>
+      <ul>
+        <li><strong>Packaging</strong> — <code>database</code> applies <code>database.java-conventions</code> (Flyway dependencies) and is included as <code>runtimeOnly</code> on <code>webapp</code>.</li>
+        <li><strong>Runtime</strong> — Spring Boot runs Flyway on startup before JPA; Hibernate uses <code>ddl-auto=validate</code> (schema must match entities).</li>
+        <li><strong>Local dev</strong> — <code>bootRun</code> waits for Postgres; migrations apply automatically against the Docker dev database.</li>
+        <li><strong>Production</strong> — Compose runs the packaged JAR and Flyway applies the bundled migrations to PostgreSQL.</li>
+      </ul>
+      <p>
+        Entity/table detail and ER diagrams: <a href="/docs/pages/data-model.html">Data model</a>.
+        Rationale for centralising migrations: <a href="/docs/pages/decisions.html">Key decisions §7</a>.
+      </p>
+
+      <h2>Version catalog</h2>
+      <p>
+        <code>gradle/libs.versions.toml</code> pins shared versions — Spring Boot <strong>4.0.7</strong>,
+        springdoc OpenAPI <strong>3.0.3</strong>, Flyway <strong>11.14.x</strong>, PostgreSQL driver,
+        Micrometer, JJWT, Lombok, Spock <strong>2.4-groovy-5.0</strong>, etc. Modules reference
+        <code>libs.spring.boot.web</code> (maps to <code>spring-boot-starter-webmvc</code>),
+        <code>libs.flyway.core</code>, and so on, so upgrades happen in one file.
+      </p>
+      <p>
+        <code>gradle/wrapper/gradle-wrapper.properties</code> pins the Gradle wrapper (<strong>9.2.1</strong>).
+        <code>gradle.properties</code> enables the <strong>configuration cache</strong> and parallel execution.
+      </p>
+
+      <h2>Build and verification commands</h2>
+      <pre><code>./gradlew build --no-daemon
+./gradlew :app-backend:app-core:webapp:integrationTest --no-daemon
+./gradlew :app-backend:app-core:webapp:bootJar --no-daemon</code></pre>
+      <p>See <a href="/docs/pages/infrastructure.html">Infrastructure</a> for Docker image publication and Compose commands.</p>
+
+      <h2>Quality gates</h2>
+      <p>
+        <code>common.java-conventions</code> enables Checkstyle (Google checks) and CodeNarc on modules that
+        use it. CI currently runs <code>compileJava</code> only — full <code>./gradlew check</code> is planned
+        once tests land. See <a href="/docs/pages/roadmap.html">Trade-offs &amp; roadmap</a>.
+      </p>
+
+      <p>
+        See also
+        <a href="/docs/pages/backend.html">Backend overview</a>,
+        <a href="/docs/pages/local-dev.html">Local development</a>,
+        <a href="/docs/pages/infrastructure.html">Infrastructure</a>.
+      </p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

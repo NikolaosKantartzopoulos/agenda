@@ -1,0 +1,88 @@
+name: portfolio-agenda-demo
+
+services:
+  initialize:
+    environment:
+      INITIALIZE_DEMO_LOGIN: "true"
+    volumes:
+      - demo-login:/demo-login
+
+  database:
+    environment:
+      POSTGRES_DB: agenda_demo
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "agenda", "-d", "agenda_demo"]
+
+  backend:
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/agenda_demo
+      APP_DEMO_ENABLED: "true"
+      APP_DEMO_SEED_ENABLED: "true"
+      APP_DEMO_DATEROLLOVER_ENABLED: "true"
+      DEMO_LOGIN_PASSWORD_FILE: /demo-login/password
+    volumes:
+      - demo-login:/demo-login:ro
+
+  frontend:
+    environment:
+      APP_DEMO_ENABLED: "true"
+      DEMO_LOGIN_USERNAME: admin
+      DEMO_LOGIN_PASSWORD_FILE: /demo-login/password
+    volumes:
+      - demo-login:/demo-login:ro
+    ports: !override
+      - "127.0.0.1:31420:31310"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    depends_on:
+      - backend
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./app-infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [default, monitoring]
+    healthcheck:
+      test: ["CMD", "/bin/promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    profiles: [monitoring]
+    depends_on:
+      - prometheus
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports:
+      - "127.0.0.1:31430:3000"
+    volumes:
+      - ./app-infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./app-infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+networks:
+  monitoring:
+
+volumes:
+  demo-login:
+  prometheus-data:

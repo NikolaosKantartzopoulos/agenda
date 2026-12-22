@@ -1,0 +1,36 @@
+pluginManagement {
+    repositories { gradlePluginPortal() }
+}
+
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+rootProject.name = 'schedule'
+
+// --- Auto-include only real Gradle subprojects, ignore build/cache dirs ---
+import groovy.io.FileType
+
+def skipNames = [
+        'buildSrc', '.git', '.gradle', '.idea', '.vscode',
+        '.next', 'node_modules', 'build', 'dist', 'out'
+] as Set
+
+rootDir.traverse(
+        type: FileType.DIRECTORIES,
+        maxDepth: 4,
+        // Skip dirs by *name* early (and all hidden dot-dirs)
+        excludeFilter: { File f -> skipNames.contains(f.name) || f.name.startsWith('.') },
+        // Only include directories that actually look like Gradle projects
+        filter: { File dir ->
+            if (skipNames.contains(dir.name) || dir.name.startsWith('.')) return false
+            new File(dir, 'build.gradle').exists() || new File(dir, 'build.gradle.kts').exists()
+        }
+) { File moduleDir ->
+    def rel = rootDir.toPath().relativize(moduleDir.toPath()).toString()
+    if (!rel) return // don't include root as a subproject
+    def gradlePath = ':' + rel.replaceAll(/[\/\\]/, ':')
+    include gradlePath
+    project(gradlePath).projectDir = moduleDir
+    logger.debug("Included ${gradlePath} -> ${moduleDir}")
+}

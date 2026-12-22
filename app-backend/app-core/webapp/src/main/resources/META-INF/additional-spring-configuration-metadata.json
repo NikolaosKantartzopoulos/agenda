@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "app.logging.jpa-queries.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Dev profile only. When true, log Hibernate SQL statements and bind parameters (no Spring JPA transaction noise).",
+      "defaultValue": false
+    }
+  ]
+}

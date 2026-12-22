@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: liberica
+          java-version: "21"
+          cache: gradle
+
+      - name: Build backend (compile, unit tests, quality gates)
+        run: ./gradlew build --no-daemon
+
+      - name: Integration tests (Testcontainers)
+        run: ./gradlew :app-backend:app-core:webapp:integrationTest --no-daemon
+
+  build-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app-frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: app-frontend
+        run: |
+          npm ci
+          npm test
+          npm run typecheck
+          npm run build
+
+  validate-compose:
+    runs-on: ubuntu-latest
+    env:
+      PORTFOLIO_AGENDA_IMAGE_PREFIX: ghcr.io/example/portfolio-agenda
+      PORTFOLIO_AGENDA_VERSION: v1.0.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Compose configurations and deployment scripts
+        run: |
+          docker compose --project-directory . -f app-infrastructure/compose/compose.yaml config --quiet
+          docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.demo.yaml config --quiet
+          docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.demo.yaml --profile monitoring config --quiet
+          docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.release.yaml config --quiet
+          sh -n app-infrastructure/compose/initialize.sh
+          sh -n app-infrastructure/docker/backend-entrypoint.sh
+
+      - name: Validate Prometheus scrape configuration
+        run: |
+          docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.demo.yaml --profile monitoring run --rm --no-deps \
+            --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml

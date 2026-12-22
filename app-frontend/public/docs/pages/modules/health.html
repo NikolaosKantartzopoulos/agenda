@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Health module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-health">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Health module</h1>
+      <p class="docs-lead">Daily logs, macros, graphs, cycling analytics, per-user targets.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 3 JPA</span>
+        <span class="study-tag">Ch. 5 REST</span>
+        <span class="study-tag">Ch. 12 Composite keys</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Track daily health logs (nutrition JSON, custom fields), visualize trends, configure macro ranges and user targets, analyse cycling routes and ride history.</p>
+
+      <h2 id="llm-import">Import JSON from an external LLM</h2>
+      <p>The <a href="/health/new/llm">health log import</a> provides a copyable prompt. <code>HealthLogLlmForm</code> parses the pasted JSON and normalizes it into a daily log or activity request on submission. For food entry updates, <code>FoodEntryLlmDialog</code> loads the parsed result into an editable form, then sends it through the Health API when the user saves. <a href="/docs/pages/ai-workflows.html#llm-workflows">See the app’s LLM workflows</a>.</p>
+
+      <h2>Backend wiring</h2>
+      <ul>
+        <li><code>HealthApi</code> → <code>HealthApplicationService</code></li>
+        <li>REST: <code>HealthDailyLogQueryRestApi</code>, <code>HealthDailyLogCommandRestApi</code>, <code>HealthSettingsRestApi</code></li>
+        <li>Prefix: <code>/api/v1/health/…</code></li>
+        <li>Composite primary key on daily logs: <code>(team_id, username, log_date)</code></li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>/health</code>, graphs, cycling, settings, per-date edit</li>
+        <li>Client: <code>health/_api/health-client.ts</code></li>
+        <li>Chart.js graphs via <code>healthGraphData</code> utilities</li>
+        <li>Errors: <code>healthErrors.ts</code></li>
+      </ul>
+
+      <h2>Database</h2>
+      <p><code>health_daily_logs</code>, <code>health_user_targets</code>, <code>health_macro_ranges</code>.</p>
+
+      <a class="back-app" href="/health">Open Health in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

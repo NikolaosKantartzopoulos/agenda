@@ -1,0 +1,64 @@
+plugins {
+    id 'jacoco'
+}
+
+dependencies {
+    testImplementation libs.spring.boot.test
+    testImplementation libs.spock.core
+    // Explicit launcher — Gradle 8+ and IntelliJ's test runner both expect this on the runtime classpath
+    testRuntimeOnly libs.junit.platform.launcher
+}
+
+def jacocoExcludes = rootProject.ext.has('jacocoCoverageExcludes')
+        ? rootProject.ext.jacocoCoverageExcludes
+        : []
+
+def coverageEnrolled = {
+    rootProject.ext.has('coverageEnrolledModules')
+            && rootProject.ext.coverageEnrolledModules.contains(project.path)
+}
+
+// https://docs.gradle.org/current/userguide/jacoco_plugin.html
+test {
+    useJUnitPlatform()
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = true
+    }
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: jacocoExcludes)
+        }))
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn jacocoTestReport
+    executionData.setFrom(layout.buildDirectory.file('jacoco/test.exec'))
+    violationRules {
+        failOnViolation = true
+        rule {
+            limit {
+                counter = 'LINE'
+                minimum = 0.80
+            }
+        }
+    }
+    afterEvaluate {
+        classDirectories.setFrom(jacocoTestReport.classDirectories)
+    }
+    enabled = coverageEnrolled()
+}
+
+check {
+    dependsOn jacocoTestCoverageVerification
+}
+
+tasks.named('codenarcTest') {
+    configFile = rootProject.file('app-backend/app-core/infra/codenarc/codenarc-test.groovy')
+}

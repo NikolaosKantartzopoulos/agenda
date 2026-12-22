@@ -1,0 +1,49 @@
+plugins {
+    id 'java'
+    id 'groovy'
+    id 'checkstyle'
+    id 'codenarc'
+    id 'org.springframework.boot'
+}
+
+
+repositories {
+    mavenCentral()
+}
+
+group = 'gr.rtlan'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(libs.versions.java.version.get())
+        vendor = JvmVendorSpec.BELLSOFT
+    }
+}
+
+codenarc {
+    configFile = rootProject.file('app-backend/app-core/infra/codenarc/codenarc.groovy')
+    maxPriority1Violations = 0
+    maxPriority2Violations = 0
+    maxPriority3Violations = 0
+}
+
+checkstyle {
+    toolVersion = "10.12.2"
+    config = resources.text.fromFile(
+            rootProject.file('app-backend/app-core/infra/checkstyle/schedule_checks.xml')
+    )
+    showViolations = false
+    ignoreFailures = false
+}
+
+// Hand-written sources only — never MapStruct/Lombok output under build/generated or IDE bin/
+tasks.named('checkstyleMain', Checkstyle) {
+    source = sourceSets.main.java
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipes module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-recipes">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Recipes module</h1>
+      <p class="docs-lead">Simple team recipe book — CRUD with favourites.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 3 @Transactional</span>
+        <span class="study-tag">Ch. 5 REST</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Store recipes (title, ingredients, method, emoji) per team; list, favourite, create, view, edit.</p>
+
+      <h2>Backend wiring</h2>
+      <ul>
+        <li><code>RecipesApi</code> → service layer with transactions</li>
+        <li><code>RecipesQueryRestApi</code> + <code>RecipesCommandRestApi</code></li>
+        <li>Prefix: <code>/api/v1/recipes/…</code></li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>/recipes</code>, create, view, edit</li>
+        <li>Client: <code>recipes/_api/recipes-client.ts</code></li>
+      </ul>
+
+      <h2>Database</h2>
+      <p><code>recipes</code> — <code>team_id</code>, text fields, <code>favorite</code> flag. Flyway V8.</p>
+
+      <a class="back-app" href="/recipes">Open Recipes in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

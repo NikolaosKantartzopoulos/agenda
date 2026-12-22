@@ -1,0 +1,187 @@
+plugins {
+    id 'common.java-conventions'
+    id 'test.java-conventions'
+}
+
+dependencies {
+    // ***** Spring *****
+    developmentOnly libs.spring.boot.devtools // For hot reloading in development
+    implementation libs.caffeine
+    implementation libs.spring.boot.actuator
+    runtimeOnly libs.micrometer.prometheus
+    implementation libs.spring.boot.cache
+    implementation libs.spring.boot.jpa
+    implementation libs.spring.boot.mail
+    implementation libs.spring.boot.security   // For security features
+    implementation libs.spring.boot.validation  // For @Valid on DTOs
+    implementation libs.spring.boot.web         // For @RestController, @Service, ResponseStatusException
+    implementation libs.springdoc.openapi.ui
+    compileOnly libs.lombok
+    annotationProcessor libs.lombok
+
+    // ***** Model mapper *****
+    implementation libs.modelmapper                     // Object mapping utility
+
+    // ***** Database *****
+    implementation libs.spring.boot.flyway
+    runtimeOnly libs.postgresql
+
+//    // Auto-discover application modules
+//    project(':app-backend').subprojects
+//            .findAll { Project applicationModule -> applicationModule.name != 'webapp' }
+//            .each { Project applicationModule ->
+//                if (applicationModule.subprojects.isEmpty()) {
+//                    logger.debug("The module ${applicationModule} added as a dependency on the web-application")
+//                    runtimeOnly applicationModule
+//                } else {
+//                    applicationModule.subprojects.each { subModule ->
+//                        logger.debug("The module ${subModule} added as a dependency on the web-application")
+//                        runtimeOnly subModule
+//                    }
+//                }
+//            }
+//}
+
+    // ***** Domain modules (runtime JARs) *****
+    implementation project(":app-backend:app-core:commons")
+    implementation project(":app-backend:app-core:schedulers")
+    implementation project(":app-backend:app-core:auth:auth-runtime")
+    implementation project(":app-backend:app-core:auth:auth-api")
+    implementation project(":app-backend:finances:finances-runtime") // if you use finances REST/API
+    implementation project(":app-backend:finances:finances-api") // if you use finances REST/API
+    implementation project(":app-backend:app-core:config")
+    runtimeOnly project(":app-backend:app-core:database")
+    implementation project(":app-backend:shopping:shopping-runtime")
+    implementation project(":app-backend:shopping:shopping-api")
+    implementation project(":app-backend:info:info-runtime")
+    implementation project(":app-backend:info:info-api")
+    implementation project(":app-backend:calendar:calendar-runtime")
+    implementation project(":app-backend:calendar:calendar-api")
+    implementation project(":app-backend:notes:notes-runtime")
+    implementation project(":app-backend:notes:notes-api")
+    implementation project(":app-backend:recipes:recipes-runtime")
+    implementation project(":app-backend:recipes:recipes-api")
+    implementation project(":app-backend:targets:targets-runtime")
+    implementation project(":app-backend:targets:targets-api")
+    implementation project(":app-backend:health:health-runtime")
+    implementation project(":app-backend:health:health-api")
+    implementation project(":app-backend:home:home-runtime")
+    implementation project(":app-backend:home:home-api")
+
+    // Integration tests (Testcontainers Postgres + Spock Spring)
+    testImplementation libs.spring.boot.webmvc.test
+    testImplementation libs.spring.boot.security.test
+    testImplementation libs.spock.spring
+    testImplementation libs.spring.boot.testcontainers
+    testImplementation libs.testcontainers.junit.jupiter
+    testImplementation libs.testcontainers.postgresql
+
+}
+
+// Unit tests — no Postgres; integration specs live under gr.rtlan.schedule.integration
+tasks.named('test') {
+    group = 'Development'
+    description = 'Run unit tests (Spock / JUnit)'
+    filter {
+        excludeTestsMatching 'gr.rtlan.schedule.integration.*'
+        failOnNoMatchingTests = false
+    }
+}
+
+tasks.register('integrationTest', Test) {
+    group = 'verification'
+    description = 'Run integration tests (Testcontainers Postgres; requires Docker or CI)'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching 'gr.rtlan.schedule.integration.*'
+    }
+    shouldRunAfter tasks.named('test')
+    onlyIf {
+        if (System.getenv('CI') == 'true') {
+            return true
+        }
+        try {
+            def proc = ['docker', 'info'].execute((String[]) null, null)
+            proc.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+            return proc.exitValue() == 0
+        } catch (Exception ignored) {
+            return false
+        }
+    }
+}
+
+if (System.getenv('CI') == 'true') {
+    tasks.named('check').configure { dependsOn tasks.named('integrationTest') }
+}
+
+// Enable only bootJar; layered layout for faster Docker rebuilds (deps cached separately)
+tasks.named('bootJar') {
+    enabled = true
+    layered {
+        enabled = true
+    }
+    // Package only after all backend unit tests pass (same gate as ./gradlew build)
+    dependsOn {
+        rootProject.subprojects
+                .findAll { it.path.startsWith(':app-backend') && it.tasks.findByName('test') != null }
+                .collect { it.tasks.named('test') }
+    }
+}
+
+tasks.named('jar') {
+    enabled = false
+}
+
+if (!providers.environmentVariable('SPRING_DATASOURCE_URL').isPresent()) {
+    def repositoryDir = rootProject.projectDir
+    // A reused Gradle daemon can resolve executable names against its original PATH.
+    def composeCommand = providers.environmentVariable('PATH').orElse('').map { path ->
+        def docker = path.tokenize(File.pathSeparator)
+            .collect { directory -> new File(directory, 'docker') }
+            .find { candidate -> candidate.isFile() && candidate.canExecute() }
+        if (docker == null) {
+            throw new GradleException('Docker was not found on PATH. Install Docker with Compose and make docker available in this terminal.')
+        }
+        return [
+            docker.absolutePath, 'compose', '--project-name', 'portfolio-agenda-dev',
+            '--project-directory', repositoryDir.absolutePath,
+            '-f', 'app-infrastructure/compose/compose.yaml',
+            '-f', 'app-infrastructure/compose/compose.native-dev.yaml',
+        ]
+    }
+
+    def startDatabase = tasks.register('startDevelopmentDatabase', Exec) {
+        group = 'Development'
+        description = 'Start the local PostgreSQL container and wait for it to be ready'
+        workingDir repositoryDir
+        commandLine composeCommand.get() + ['up', '--wait', '--wait-timeout', '120', 'database']
+    }
+
+    tasks.named('bootRun') {
+        def compose = composeCommand.get()
+        def databasePassword = providers.exec {
+            workingDir repositoryDir
+            commandLine compose + ['exec', '-T', 'database', 'cat', '/credentials/database']
+        }.standardOutput.asText
+        def jwtSecret = providers.exec {
+            workingDir repositoryDir
+            commandLine compose + ['exec', '-T', 'database', 'cat', '/credentials/jwt']
+        }.standardOutput.asText
+
+        dependsOn startDatabase
+        doFirst { task ->
+            task.environment(
+                'SERVER_ADDRESS': '127.0.0.1',
+                'SPRING_DATASOURCE_URL': 'jdbc:postgresql://127.0.0.1:31312/agenda',
+                'SPRING_DATASOURCE_USERNAME': 'agenda',
+                'SPRING_DATASOURCE_PASSWORD': databasePassword.get().trim(),
+                'SECURITY_JWT_SECRET_KEY': jwtSecret.get().trim(),
+                'SECURITY_JWT_ACCESS_TOKEN_EXPIRATION_MS': '600000',
+                'SECURITY_JWT_REFRESH_TOKEN_EXPIRATION_MS': '2592000000',
+                'APP_AUTH_COOKIES_REFRESH_TTL': '30d',
+            )
+        }
+    }
+}

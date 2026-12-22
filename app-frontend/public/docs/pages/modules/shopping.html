@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shopping module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-shopping">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Shopping module</h1>
+      <p class="docs-lead">Category → subcategory → item hierarchy for household lists.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 12 Normalization</span>
+        <span class="study-tag">Ch. 5 REST</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Manage shopping categories per team, subcategories within categories, and selectable items (emoji, touch counts). Supports list workflows on mobile-friendly pages.</p>
+
+      <h2>Backend wiring</h2>
+      <ul>
+        <li><code>ShoppingApi</code> → <code>ShoppingCrudService</code></li>
+        <li><code>ShoppingQueryRestApi</code> (reads) + <code>ShoppingCommandRestApi</code> (writes)</li>
+        <li>Prefix: <code>/api/v1/shopping/…</code></li>
+        <li><code>ShoppingExceptionHandler</code></li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>/shopping</code>, categories, items, create</li>
+        <li>Client: <code>shopping/_api/shopping-client.ts</code></li>
+        <li>Errors: <code>shoppingErrors.ts</code> + <code>useShoppingError</code></li>
+      </ul>
+
+      <h2>Database</h2>
+      <p>Three-level tree: <code>shopping_category</code> (<code>team_id</code>) → <code>shopping_subcategory</code> → <code>shopping_item</code>. Unique names per parent.</p>
+
+      <a class="back-app" href="/shopping">Open Shopping in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

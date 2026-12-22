@@ -1,0 +1,12 @@
+plugins {
+    id 'module-runtime.java-conventions'
+    id 'security.java-conventions'
+}
+
+dependencies {
+    implementation project(':app-backend:home:home-api')
+    implementation project(':app-backend:calendar:calendar-api')
+    implementation project(':app-backend:finances:finances-api')
+    implementation project(':app-backend:app-core:auth:auth-runtime')
+    implementation project(':app-backend:app-core:commons')
+}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering studies — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="engineering-studies">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>My engineering study map</h1>
+      <p class="docs-lead">
+        This page is a bridge between <strong>what I studied</strong> for backend interviews and
+        <strong>where that knowledge appears</strong> in Agenda — this demo app and its repo.
+      </p>
+
+      <h2>What this map is</h2>
+      <p>
+        While preparing for mid-level Java backend roles, I built a structured syllabus in Obsidian
+        (<code>__2026_Interview__</code> — chapters on Spring, JPA, PostgreSQL, security, DevOps, system design, etc.).
+        Agenda is not a tutorial project: it is the app I use daily, and I deliberately applied concepts from that syllabus
+        as I hardened it for production.
+      </p>
+      <p>
+        <strong>How to read this page:</strong> each row links a study chapter to concrete code, config, or infrastructure
+        you can inspect in the repo or observe in this deployment. When a topic says “deferred”, that is intentional honesty —
+        see <a href="/docs/pages/roadmap.html">Trade-offs &amp; roadmap</a>.
+      </p>
+
+      <div class="callout">
+        <strong>Optimisation:</strong>
+        <a href="/docs/pages/explain-analyze-sargability.html">EXPLAIN ANALYZE &amp; sargability</a> —
+        a full walkthrough of diagnosing a sequential scan and fixing it in finances reporting SQL.
+        <br><br>
+        <strong>Optimisation:</strong>
+        <a href="/docs/pages/home-page-optimization.html">Home page load optimisation</a> —
+        from five parallel API calls to a single dashboard BFF, with dev timing and auth caching.
+        <br><br>
+        <strong>Optimisation:</strong>
+        <a href="/docs/pages/calendar-page-optimization.html">Calendar page load optimisation</a> —
+        removed accidental <code>/finances/context</code> (~177&nbsp;ms); colours from me context instead.
+        <br><br>
+        <strong>Optimisation:</strong>
+        <a href="/docs/pages/concurrency-hardening.html">Concurrency hardening &amp; query optimisation</a> —
+        validator + unique index + DIV mapper; <code>@Version</code>; fewer <code>FOR UPDATE</code> queries (Flyway V15).
+      </div>
+
+      <h2>Study plan → code in Agenda</h2>
+      <table>
+        <thead><tr><th>Study chapter</th><th>Linked to code / ops in this project</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1 — Core Java &amp; JVM</strong></td><td>Java 21; Gradle auto-discovered modules; streams in services; singleton beans via Spring IoC</td></tr>
+          <tr><td><strong>2 — Spring Boot</strong></td><td><code>app-core/webapp</code> + <code>app-core/schedulers</code> — constructor injection, <code>@Scheduled</code> jobs, <code>@Transactional</code> on services, <code>dev</code>/<code>prod</code> profiles</td></tr>
+          <tr><td><strong>3 — JPA / Hibernate</strong></td><td>Entities in <code>*-runtime</code>; <code>open-in-view=false</code>; native SQL for reports; Flyway owns schema</td></tr>
+          <tr><td><strong>4 — PostgreSQL &amp; SQL</strong></td><td><code>idx_tx_team_date</code>; ACID transactions; <a href="/docs/pages/explain-analyze-sargability.html">sargability case study</a></td></tr>
+          <tr><td><strong>5 — API / MVC</strong></td><td><code>/api/v1/</code>; <code>*RestApi</code> → <code>*Api</code>; RFC 9457 <code>ProblemDetail</code>; springdoc in dev</td></tr>
+          <tr><td><strong>6 — Distributed systems</strong></td><td>Modular monolith; independent frontend and backend images; Gradle domain = bounded context</td></tr>
+          <tr><td><strong>7 — Caching</strong></td><td>Caffeine <code>CacheConfig</code>; <code>@Cacheable</code> calendar reads; eviction on writes</td></tr>
+          <tr><td><strong>8 — Security</strong></td><td>JWT + refresh; <code>JwtTokenFilter</code>; active team; local credential volume — <a href="/docs/pages/security.html">Security &amp; auth</a></td></tr>
+          <tr><td><strong>9 — DevOps &amp; observability</strong></td><td><a href="/docs/pages/observability.html">Observability</a> — Actuator health, Micrometer, and trace IDs; layered Docker</td></tr>
+          <tr><td><strong>10 — Testing</strong></td><td><em>Deferred</em> — CI compile + FE build only</td></tr>
+          <tr><td><strong>12 — OOP &amp; schema</strong></td><td>api/runtime split; team-scoped tables; junction tables — <a href="/docs/pages/data-model.html">Data model</a></td></tr>
+          <tr><td><strong>14 — System design</strong></td><td>Compose services; internal PostgreSQL network; versioned images; metrics cardinality</td></tr>
+          <tr><td><strong>15 — Take-home quality</strong></td><td>Layered architecture, DTOs, Docker, operator docs, this documentation site</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Exemplar topics (study → shipped code)</h2>
+      <table>
+        <thead><tr><th>Concept (from syllabus)</th><th>Where in Agenda</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Optimisation — sargability &amp; EXPLAIN ANALYZE</strong></td><td><a href="/docs/pages/explain-analyze-sargability.html">Full case study</a> — <code>CompareRepository.java</code></td></tr>
+          <tr><td><strong>Optimisation — home page BFF</strong></td><td><a href="/docs/pages/home-page-optimization.html">Full case study</a> — <code>home</code> module, <code>HomeDashboardProvider</code></td></tr>
+          <tr><td><strong>Optimisation — calendar colours</strong></td><td><a href="/docs/pages/calendar-page-optimization.html">Full case study</a> — <code>useTeamUserColors</code>, no finances context on <code>/calendar</code></td></tr>
+          <tr><td><strong>Optimisation — concurrency</strong></td><td><a href="/docs/pages/concurrency-hardening.html">Full case study</a> — V15, <code>*DataIntegrityMapper</code>, <code>@Version</code>, DIV → typed 409</td></tr>
+          <tr><td><code>@Transactional</code> + AOP proxy</td><td>Notes/recipes services; refresh token rotation + pessimistic lock</td></tr>
+          <tr><td>Servlet filter vs MVC</td><td><code>JwtTokenFilter</code> before dispatcher; <code>TeamMembershipAuthorizationFilter</code></td></tr>
+          <tr><td>Cache-aside</td><td>Calendar <code>@Cacheable</code>; finance report caches; explicit eviction</td></tr>
+          <tr><td>Correlation ID / observability</td><td><a href="/docs/pages/observability.html">Observability page</a> — trace IDs and metrics</td></tr>
+          <tr><td>Local credential volume</td><td>JWT key and database password in a local credentials volume</td></tr>
+          <tr><td>Multi-stage Docker</td><td>Layered <code>bootJar</code>; deps cached separately from app code</td></tr>
+          <tr><td><code>@Scheduled</code> cron jobs</td><td><a href="/docs/pages/schedulers.html">Schedulers</a> — calendar and token cleanup</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Per-module wiring</h2>
+      <p>
+        Each product domain has a deep-dive page with API classes, tables, and FE clients:
+        <a href="/docs/pages/product.html">Product domains</a> → <strong>Deep dive ↗</strong> links.
+      </p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

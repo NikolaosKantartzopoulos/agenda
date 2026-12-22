@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Schedulers — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="schedulers">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/backend.html">← Backend</a></p>
+      <h1>Scheduled jobs</h1>
+      <p class="docs-lead">
+        Background work in the Spring Boot backend — cron-triggered maintenance and cache eviction.
+      </p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 2 @Scheduled</span>
+        <span class="study-tag">Ch. 7 Caching</span>
+      </div>
+
+      <h2>How scheduling works</h2>
+      <ul>
+        <li><code>@EnableScheduling</code> on <code>SchedulingConfiguration</code> (<code>app-core/schedulers</code>)</li>
+        <li>Jobs live in <code>app-backend/app-core/schedulers</code> — Spring <code>@Service</code> beans with <code>@Scheduled</code> methods</li>
+        <li>All crons below use <strong>UTC</strong> unless noted</li>
+        <li>The demo date walk uses a database ledger to coordinate replicas. Other jobs require separate coordination before scaling (see <a href="/docs/pages/roadmap.html">roadmap</a>).</li>
+      </ul>
+
+      <h2>Job catalogue</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Job</th>
+            <th>Schedule (UTC)</th>
+            <th>Module</th>
+            <th>What it does</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>CalendarNotificationJob</code></td>
+            <td><code>0 0 3 * * ?</code><br><em>03:00 daily</em></td>
+            <td>calendar-runtime</td>
+            <td>Recalculates past <code>notify_datetime</code> values for upcoming events and clears them when the new reminder time has already passed. Evicts calendar caches.</td>
+          </tr>
+          <tr>
+            <td><code>CalendarDailyDigestJob</code></td>
+            <td><code>0 0 * * * *</code><br><em>Hourly, Europe/Athens</em></td>
+            <td>schedulers</td>
+            <td>Emails opted-in users today’s remaining events across their active teams at their selected hour (default 08:00). Past and marked-for-deletion events are excluded; empty summaries are skipped.</td>
+          </tr>
+          <tr>
+            <td><code>CalendarWeeklyDigestJob</code></td>
+            <td><code>0 0 23 ? * SUN</code><br><em>23:00 Sunday</em><br><em>Europe/Athens</em></td>
+            <td>schedulers</td>
+            <td>With SMTP configured. Emails next week’s events (Mon–Sun) across each opted-in user’s active teams. Per-user controls are in Settings; empty summaries are skipped.</td>
+          </tr>
+          <tr>
+            <td><code>CalendarMidWeekDigestJob</code></td>
+            <td><code>0 0 23 ? * MON-SAT</code><br><em>23:00 Mon–Sat</em><br><em>Europe/Athens</em></td>
+            <td>schedulers</td>
+            <td>With SMTP configured. Emails opted-in users tomorrow’s events from all their active teams, created or updated since Sunday at 23:00 Athens time. Empty summaries are skipped.</td>
+          </tr>
+          <tr>
+            <td><code>DemoDateRolloverJob</code></td>
+            <td><code>0 30 3 * * ?</code><br><em>03:30 daily by default</em></td>
+            <td>schedulers</td>
+            <td>Advances sample dates by one day where demo mode and date rollover are enabled.</td>
+          </tr>
+          <tr>
+            <td><code>RefreshTokenCleanupJob</code></td>
+            <td><code>0 30 4 * * ?</code><br><em>04:30 daily</em></td>
+            <td>auth-runtime</td>
+            <td>Deletes expired/revoked rows from <code>auth_refresh_tokens</code>. Runs after the calendar maintenance job in a low-traffic window.</td>
+          </tr>
+          <tr>
+            <td><code>MonthlyReportCacheJob</code></td>
+            <td><code>0 0 0 1 * ?</code> and <code>0 0 5 1 * ?</code><br><em>00:00 &amp; 05:00 on 1st</em></td>
+            <td>finances-runtime</td>
+            <td><code>@CacheEvict</code> on <code>monthlyReports</code> (5-day Caffeine cache) at month boundary.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Nightly timeline (UTC)</h2>
+      <div class="flow">03:00  CalendarNotificationJob     — event notify rollover
+03:30  DemoDateRolloverJob         — advance sample dates in demo mode
+04:30  RefreshTokenCleanupJob      — purge stale refresh tokens
+00:00  MonthlyReportCacheJob       — 1st of month only
+05:00  MonthlyReportCacheJob       — 1st of month only (second evict)
+
+Calendar digests (Europe/Athens):
+23:00 Sun   CalendarWeeklyDigestJob   — next Mon–Sun events
+23:00 Mon–Sat CalendarMidWeekDigestJob — tomorrow if created/edited after last Sun 23:00</div>
+
+      <h2 id="demo-date-rollover">Demo date rollover</h2>
+      <p>The job advances the business dates used by the sample calendar, finance, health, and other demo records. It claims the scheduled date in <code>demo_date_rollover_runs</code> in the same transaction as the date changes, so replicas cannot advance the same day twice. The app skips scheduled times when it is stopped.</p>
+
+      <h2>Observability</h2>
+      <p>
+        Jobs log at INFO on completion (cache clear messages and token purge counts).
+        Use <code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml logs backend</code> to review the job logs.
+        See <a href="/docs/pages/observability.html">Observability</a>.
+      </p>
+
+      <p>Related: <a href="/docs/pages/modules/calendar.html">Calendar module</a> · <a href="/docs/pages/demo.html">First run</a></p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

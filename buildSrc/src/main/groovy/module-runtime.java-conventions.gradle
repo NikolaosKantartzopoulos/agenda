@@ -1,0 +1,39 @@
+plugins {
+    id 'module.java-conventions'
+    id 'idea'
+}
+
+def mapstructGeneratedDir = layout.buildDirectory.dir('generated/sources/annotationProcessor/java/main')
+
+sourceSets {
+    main {
+        java {
+            srcDir mapstructGeneratedDir
+        }
+    }
+}
+
+idea {
+    module {
+        generatedSourceDirs += mapstructGeneratedDir
+    }
+}
+
+dependencies {
+    // ***** Spring *****
+    implementation libs.spring.boot.web         // For @RestController, @Service, ResponseStatusException
+    implementation libs.spring.boot.jpa    // For JPA repository, @Entity
+    compileOnly libs.springdoc.openapi.ui       // For @Tag / @Operation on REST controllers
+
+    // ***** MapStruct *****
+    implementation libs.mapstruct.core
+    implementation libs.mapstruct.spring.extensions
+    annotationProcessor libs.mapstruct.processor
+}
+
+compileJava {
+    options.compilerArgs += [
+        '-Amapstruct.defaultComponentModel=spring',
+        '-Amapstruct.defaultInjectionStrategy=constructor',
+    ]
+}

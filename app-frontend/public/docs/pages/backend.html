@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backend — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="backend">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Backend</h1>
+      <p class="docs-lead">Java 21, Spring Boot 4.0.7, Gradle 9 — one deployable JAR composed from domain libraries.</p>
+
+      <h2>Entry point</h2>
+      <p><code>app-backend/app-core/webapp</code> — the only module with <code>bootJar</code>. All domains are dependencies.</p>
+
+      <h2>api vs runtime</h2>
+      <p>The <code>$design-backend-module</code> Codex skill uses Finances as the reference for this split and checks the shared API error contract. <a href="/docs/pages/ai-workflows.html#backend-review">See what the review found in Notes</a>.</p>
+      <ul>
+        <li><strong>api</strong> — contract: <code>*Api</code> interfaces + request/response DTOs</li>
+        <li><strong>runtime</strong> — <code>*RestApi</code> @RestController (HTTP only), <code>*ApiImpl</code> implementing <code>*Api</code>, <code>*Service</code> for business logic, JPA entities/repos, module exception handlers</li>
+      </ul>
+      <p>Request path: <code>*RestApi</code> → <code>*Api</code> → <code>*ApiImpl</code> → <code>*ServiceImpl</code> → repository.</p>
+      <p>Gradle conventions in <code>buildSrc/</code>: <code>module-api.java-conventions</code> vs <code>module-runtime.java-conventions</code>. Stack: Spring Boot <strong>4.0.7</strong>, Jackson 3, springdoc <strong>3.0.3</strong>, Gradle <strong>9.2</strong> with configuration cache. Full build layout, Flyway wiring, and commands: <a href="/docs/pages/gradle.html">Gradle &amp; build</a>.</p>
+
+      <h2>Domain modules</h2>
+      <table>
+        <thead><tr><th>Domain</th><th>Responsibility</th></tr></thead>
+        <tbody>
+          <tr><td>finances</td><td>Budgets, transactions, treasury, reports, analytics — <code>FinancesAnalyticsApi</code> at <code>/api/v1/finances/analytics/…</code></td></tr>
+          <tr><td>calendar</td><td>Events, series, notifications</td></tr>
+          <tr><td>notes</td><td>Folders and note entries; <code>NoteFolderDto</code>; create returns <code>NoteEntryDto</code>; folder reuse by title</td></tr>
+          <tr><td>shopping</td><td>Categories, items, lists</td></tr>
+          <tr><td>health</td><td>Daily logs, settings, cycling aggregates</td></tr>
+          <tr><td>targets</td><td>Team goals and reports</td></tr>
+          <tr><td>recipes</td><td>Recipe CRUD</td></tr>
+          <tr><td>info</td><td>Seasonal produce reference data</td></tr>
+        </tbody>
+      </table>
+
+      <h2>API conventions</h2>
+      <ul>
+        <li>All REST under <code>/api/v1/&lt;module&gt;/…</code></li>
+        <li>Active team via <code>@ActiveTeamId</code> — not in every path</li>
+        <li>Errors: RFC 9457 <code>ProblemDetail</code> (<code>application/problem+json</code>) + <code>traceId</code> extension (see below)</li>
+        <li>Swagger UI: dev profile only</li>
+      </ul>
+
+      <h2 id="error-contract">Error contract (RFC 9457)</h2>
+      <p>API errors follow <a href="https://www.rfc-editor.org/info/rfc9457">RFC 9457</a> Problem Details (obsoletes RFC 7807; same wire format). All product modules throw <code>{Domain}Exception</code> extending commons <code>ApplicationException</code>. Module <code>@ControllerAdvice</code> handlers delegate to <code>ApplicationExceptionResponses.from()</code> — <code>ProblemDetail</code> with <code>type</code> <code>urn:schedule:problem:{errorCode}</code>, <code>detail</code> + <code>errorCode</code> extension; optional <code>fieldErrors</code> / <code>meta</code>; server-only <code>logContext</code> is logged, not returned.</p>
+      <ul>
+        <li><strong>Validation</strong> — Jakarta Bean Validation on <code>*-api</code> DTOs + <code>@Valid</code> on <code>*RestApi</code> → <code>GlobalExceptionHandler</code> → <code>validation_error</code> + full <code>fieldErrors</code> map</li>
+        <li><strong>Business rules</strong> — <code>{Domain}ErrorCode</code> / <code>{Domain}ApplicationError</code> enum + typed exception; no <code>IllegalArgumentException</code> string-code parsing in handlers</li>
+        <li><strong>Logging</strong> — <code>ApiExceptionLogging.handledApplicationException</code> (5xx + stack, 403 warn, 4xx debug with meta/logContext)</li>
+      </ul>
+
+      <h2>DTO / entity mapping</h2>
+      <p>Runtime modules use <strong>MapStruct</strong> in <code>…/converter/</code>. Each mapper <strong>extends</strong> Spring <code>Converter&lt;S, T&gt;</code>; services inject <code>ConversionService</code> and call <code>convert(source, Target.class)</code>.</p>
+      <ul>
+        <li>Single input → e.g. <code>conversionService.convert(user, UserPublicInfoDto.class)</code></li>
+        <li>Multiple inputs → <code>converter/context/{UseCase}Context</code> + <code>convert(context, Entity.class)</code></li>
+        <li>Do not inject individual <code>*Converter</code> beans into services</li>
+      </ul>
+
+      <h2>Business-rule validators</h2>
+      <p>Service-layer rules (uniqueness, cross-entity invariants) live in <code>{domain}-runtime/.../validator/</code> as <code>@Component</code> classes implementing <code>Validator&lt;T&gt;</code>. Examples: <code>UniqueBudgetEntryAssigneeValidator</code>, <code>UniqueShoppingCategoryDisplayNameValidator</code>, <code>TransactionBudgetEntryValidator</code>.</p>
+
+      <h2 id="concurrency">Concurrency &amp; integrity (V15)</h2>
+      <p>Duplicate creates use validator + unique index + <code>*DataIntegrityMapper</code>; contested updates use <code>@Version</code> optimistic locking. Financial transaction create/update re-reads the linked budget entry before flush via <code>TransactionBudgetEntryValidator.reassertStillValid()</code>. Full case study: <a href="/docs/pages/concurrency-hardening.html">Concurrency hardening</a>.</p>
+
+      <h2>Data &amp; ops</h2>
+      <ul>
+        <li><strong>Flyway</strong> — all migrations in <code>app-core/database</code> (V1–V15); runs on startup before JPA validates the schema. V15 adds concurrency unique indexes and optimistic <code>version</code> columns — see <a href="/docs/pages/concurrency-hardening.html">Concurrency hardening</a>. Packaged via the <code>database</code> Gradle module (<code>runtimeOnly</code> on <code>webapp</code>). Details: <a href="/docs/pages/gradle.html#flyway">Gradle &amp; build → Flyway</a>, <a href="/docs/pages/data-model.html">Data model</a>.</li>
+        <li><a href="/docs/pages/security.html">Security &amp; auth</a> — JWT, proxy.ts, apiFetch, teams, dual-instance isolation</li>
+        <li><a href="/docs/pages/observability.html">Observability</a> — Actuator health, Micrometer metrics, trace IDs</li>
+        <li><a href="/docs/pages/schedulers.html">Schedulers</a> — cron jobs (calendar notifications and token cleanup)</li>
+        <li><a href="/docs/pages/testing.html">Testing &amp; QA</a> — Spock, Testcontainers, hobby → portfolio honesty</li>
+      </ul>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

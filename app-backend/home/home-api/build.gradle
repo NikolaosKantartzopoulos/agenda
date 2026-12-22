@@ -1,0 +1,8 @@
+plugins {
+    id 'module-api.java-conventions'
+}
+
+dependencies {
+    implementation project(':app-backend:calendar:calendar-api')
+    implementation project(':app-backend:finances:finances-api')
+}

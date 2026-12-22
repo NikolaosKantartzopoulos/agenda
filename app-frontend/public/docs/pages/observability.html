@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Observability — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="observability">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Observability</h1>
+      <p>Spring Actuator exposes health and Micrometer metrics on the backend container. Compose checks backend health after database migrations and also checks the frontend login page.</p>
+      <p>Backend logs include the request trace identifier. Use <code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml logs backend</code> to inspect startup and request logs. The backend port remains internal to the Compose stack.</p>
+      <p>Prometheus-format metrics are available on the backend network. The local Compose configuration disables username labels.</p>
+      <h2>Monitor the local demo</h2>
+      <pre><code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.demo.yaml --profile monitoring up --build --wait</code></pre>
+      <p>Open the <a href="http://127.0.0.1:31430/d/portfolio-agenda/portfolio-agenda">Grafana dashboard</a>. It shows backend scrape status, HTTP traffic by status, mean HTTP request duration, and JVM heap usage. Allow a few scrapes for rate graphs to fill in.</p>
+      <p>Prometheus scrapes Spring Actuator every 15 seconds over the Compose network. Only Grafana publishes a monitoring port, bound to loopback with anonymous Viewer access. The scrape configuration and provisioned dashboard live in the repository’s <code>monitoring/</code> directory.</p>
+      <p>Stop just the monitoring services and keep the demo running:</p>
+      <pre><code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.demo.yaml --profile monitoring stop grafana prometheus</code></pre>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

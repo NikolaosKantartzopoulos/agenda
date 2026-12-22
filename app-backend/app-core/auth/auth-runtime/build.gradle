@@ -1,0 +1,12 @@
+plugins {
+    id 'common.java-conventions'
+    id 'module-runtime.java-conventions'
+    id 'security.java-conventions'
+}
+
+dependencies {
+    implementation project(':app-backend:app-core:auth:auth-api')
+    implementation( project(':app-backend:app-core:commons') )
+    implementation libs.micrometer.core
+    implementation libs.caffeine
+}

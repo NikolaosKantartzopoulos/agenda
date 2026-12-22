@@ -1,0 +1,8 @@
+plugins {
+    id 'common.java-conventions'
+    id 'module-api.java-conventions'
+}
+
+dependencies {
+    implementation( project(':app-backend:app-core:commons') )
+}

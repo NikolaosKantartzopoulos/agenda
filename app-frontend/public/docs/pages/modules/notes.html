@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-notes">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Notes module</h1>
+      <p class="docs-lead">Folders, note entries, and many-to-many folder membership.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 3 @Transactional</span>
+        <span class="study-tag">Ch. 12 Schema</span>
+        <span class="study-tag">Ch. 5 REST</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Hierarchical notes: create folders and entries, edit content, move notes between folders. Team-scoped since Flyway V10. Creating a note without a selected folder reuses an existing folder with the same title (case-insensitive) or creates one if none matches.</p>
+
+      <h2>Backend wiring</h2>
+      <ul>
+        <li><code>NotesApi</code> → <code>NotesServiceImpl</code> with <code>@Transactional</code> service methods (Phase 2 housekeeping — not on REST layer)</li>
+        <li>Folder endpoints return <code>NoteFolderDto</code>; create returns <code>NoteEntryDto</code> (includes <code>primaryFolderUuid</code>)</li>
+        <li>REST split by concern: <code>NotesQueryRestApi</code>, <code>NotesCreateRestApi</code>, <code>NotesUpdateRestApi</code>, <code>NotesDeleteRestApi</code></li>
+        <li>Prefix: <code>/api/v1/notes/…</code></li>
+        <li><code>NotesExceptionHandler</code> → RFC 9457 <code>ProblemDetail</code></li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>/notes</code>, folders, <code>[noteId]</code>, create/edit/move</li>
+        <li>Client: <code>notes/_api/notes-client.ts</code></li>
+        <li>Hooks: <code>useNotesFolderPage</code>, <code>useCreateNotePage</code>, <code>useCreateFolderPage</code></li>
+        <li>Cache helpers: <code>notes/_utils/notesCacheUpdates.ts</code> (folder strip stays in sync after create)</li>
+      </ul>
+
+      <h2>Database</h2>
+      <p><code>note_folder</code>, <code>note_entry</code> (both <code>team_id</code>), junction <code>note_folder_note_entry</code>.</p>
+
+      <a class="back-app" href="/notes">Open Notes in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

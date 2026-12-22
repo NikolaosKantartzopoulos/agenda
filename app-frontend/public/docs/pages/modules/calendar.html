@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calendar module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-calendar">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Calendar module</h1>
+      <p class="docs-lead">Events, recurring series, participants, notifications, and read caching.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 2 @Scheduled</span>
+        <span class="study-tag">Ch. 7 Caching</span>
+        <span class="study-tag">Ch. 5 REST</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Team calendar: event series and entries, participant assignment per event, views by event time or notify time, move-between-series flows. Notification dates roll forward automatically for recurring patterns.</p>
+
+      <h2>Backend wiring</h2>
+      <table>
+        <thead><tr><th>Component</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td><code>calendar-api</code> / <code>calendar-runtime</code></td><td><code>CalendarApi</code> implemented by <code>CalendarServiceImpl</code></td></tr>
+          <tr><td>REST</td><td><code>CalendarGetRestApi</code>, <code>CalendarCommandRestApi</code>, <code>CalendarEventQueryRestApi</code></td></tr>
+          <tr><td>Prefix</td><td><code>/api/v1/calendar/…</code></td></tr>
+          <tr><td><code>CalendarNotificationJob</code></td><td>Cron <code>0 0 3 * * ?</code> UTC — bumps or clears stale <code>notify_datetime</code></td></tr>
+          <tr><td><code>@EvictCalendarCaches</code></td><td>AOP-style eviction after writes and nightly job</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Read endpoints (highlights)</h2>
+      <table>
+        <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET /events/home-today</code></td><td>Home dashboard / BFF — <code>eventsToday</code> + <code>notifyToday</code> in one call; one series load + combined event query</td></tr>
+          <tr><td><code>GET /events/today</code>, <code>/events/notify-today</code></td><td>Standalone today views (still cached separately)</td></tr>
+          <tr><td><code>GET /events/by-event-time</code>, <code>/events/by-notify-time</code></td><td>Full calendar list views</td></tr>
+          <tr><td><code>GET /series</code></td><td>Series browser with event counts</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Caching (study: cache-aside)</h2>
+      <p><code>CalendarGetRestApi</code> methods use <code>@Cacheable</code> on Caffeine <code>fiveMinuteCacheManager</code> — keys include team, user, timezone, and query params. Heavy read traffic avoids repeated range queries. Writes and the nightly notification job evict all calendar caches (including <code>calendarHomeToday</code>).</p>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>/calendar</code>, create/edit, series management</li>
+        <li>Client: <code>calendar/_api/calendar-client.ts</code> → <code>apiFetch</code> with credentials</li>
+        <li>Errors: <code>useCalendarError</code> / <code>calendarErrors.ts</code></li>
+      </ul>
+
+      <h2>Database</h2>
+      <p><code>event_entry_series</code> (team) → <code>event_entries</code> → <code>event_entry_users</code> (participants).</p>
+
+      <a class="back-app" href="/calendar">Open Calendar in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Infrastructure — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="infrastructure">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>CI, releases, and deployment</h1>
+      <p>GitHub Actions runs Gradle and frontend builds, PostgreSQL integration tests, TypeScript checks, Compose validation, and a Prometheus config check on pushes and pull requests to <code>main</code>. A version tag runs the same checks before publishing matching Linux AMD64 and ARM64 backend and frontend images to GitHub Container Registry.</p>
+      <p>On an AMD64 server, a release tag ending in <code>-frontend</code> or <code>-backend</code> publishes just that image after CI.</p>
+      <p>Run a standalone source build from the repository root with <code>docker compose --project-directory . -f app-infrastructure/compose/compose.yaml up --build --wait</code>. See <a href="/docs/pages/demo.html">First run</a> for the separate synthetic sample demo. To run published images, use the repository's lowercase registry path and a tag whose publication succeeded. Authenticate to the registry first when the packages are private.</p>
+      <pre><code>export PORTFOLIO_AGENDA_IMAGE_PREFIX=ghcr.io/your-owner/portfolio-agenda
+export PORTFOLIO_AGENDA_VERSION=v1.0.0
+docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.release.yaml pull
+docker compose --project-directory . -f app-infrastructure/compose/compose.yaml -f app-infrastructure/compose/compose.release.yaml up --detach --wait --wait-timeout 180</code></pre>
+      <p>Open <a href="http://127.0.0.1:31410">Portfolio Agenda</a> after readiness succeeds. See the repository README for local CI commands and release updates.</p>
+      <p>The hosted demo uses versioned images, an existing sample database, and runtime credentials. Its <a href="/docs/pages/schedulers.html#demo-date-rollover">daily date walk</a> runs in the backend. The <a href="/docs/pages/observability.html">local monitoring profile</a> is optional.</p>
+</main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

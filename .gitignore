@@ -1,0 +1,166 @@
+# -----------------------------
+# OS-specific
+# -----------------------------
+.DS_Store
+Thumbs.db
+
+# -----------------------------
+# IDEs & Editors
+# -----------------------------
+.idea/
+.vscode/
+*.iml
+
+# -----------------------------
+# Java / Spring Boot
+# -----------------------------
+target/
+out/
+*.class
+*.jar
+*.war
+*.ear
+
+# Spring Boot specific
+spring.log
+application-*.yml
+application-*.yaml
+application-*.properties
+!application-example.yml
+!application-example.yaml
+!application-example.properties
+!**/src/test/resources/application-test.properties
+
+# -----------------------------
+# Gradle
+# -----------------------------
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE / MapStruct annotation output (Gradle uses build/generated; IntelliJ may write here)
+**/src/main/generated/
+**/bin/
+
+# -----------------------------
+# Redis (local dev)
+# -----------------------------
+dump.rdb
+appendonly.aof
+
+# -----------------------------
+# PostgreSQL (local dev)
+# -----------------------------
+*.sql
+!app-backend/app-core/database/src/main/resources/db/migration/*.sql
+!app-backend/app-core/webapp/src/main/resources/demo/sample-data.sql
+!**/src/test/resources/db/migration-test/*.sql
+*.dump
+*.sql.gz
+*.sql.bz2
+*.sql.xz
+*.sql.zst
+pgdata/
+
+# -----------------------------
+# Logs
+# -----------------------------
+*.log
+logs/
+log/
+**/logs/
+**/log/
+
+# -----------------------------
+# Spock / JUnit / Test outputs
+# -----------------------------
+**/test-results/
+**/build/reports/
+!app-frontend/src/app/(protected)/finances/reports/
+!app-frontend/src/app/(protected)/finances/reports/**
+!app-backend/finances/finances-api/src/main/java/gr/rtlan/schedule/finances/dto/reports/
+!app-backend/finances/finances-api/src/main/java/gr/rtlan/schedule/finances/dto/reports/**
+!**/MonthlyReportCharts.tsx
+
+# -----------------------------
+# Node / Next.js
+# -----------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json
+!app-frontend/package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Next.js build output
+.next/
+.next/cache/
+.vercel/
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# -----------------------------
+# Misc
+# -----------------------------
+.tmp/
+temp/
+.cache/
+
+
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+*.pem
+
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+
+!.env.example
+*.key
+*.p12
+*.jks
+*.backup
+
+# Local deployment inputs and rendered Kubernetes Secrets
+/.deploy-local/
+
+# Private publication and rollout notes
+/PORTFOLIO_PLAN.md

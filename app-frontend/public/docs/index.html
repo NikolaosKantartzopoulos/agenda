@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda — Project documentation</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="index">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Portfolio Agenda documentation</h1>
+      <p class="docs-lead">
+        Full-stack personal productivity suite — finances, calendar, health, notes, and more.
+        This site explains how the project is built and why key choices were made.
+      </p>
+
+      <div class="tldr-box">
+        <h2>TL;DR — Not sure what to read?</h2>
+        <p>Highlights that show how I think, build, and run this app.</p>
+        <ul class="tldr-list">
+          <li class="featured">
+            <a href="/docs/pages/ai-workflows.html">
+              <em class="tldr-category">AI-assisted engineering</em>
+              <strong>Codex caught a finance export regression</strong>
+              <span>A local test hook flagged income leaking into an expense export. The fix passed all 18 focused tests. See the Codex setup and the app’s LLM workflows.</span>
+            </a>
+          </li>
+          <li class="featured">
+            <a href="/docs/pages/testing.html">
+              <em class="tldr-category">Engineering</em>
+              <strong>Testing &amp; QA</strong>
+              <span>Hobby → portfolio; Spock unit tests; Testcontainers auth + finances specs.</span>
+            </a>
+          </li>
+          <li class="featured">
+            <a href="/docs/pages/explain-analyze-sargability.html">
+              <em class="tldr-category">Optimisation</em>
+              <strong>EXPLAIN ANALYZE &amp; sargability</strong>
+                <span>Seq scan → index scan, the process, </span>
+                <strong>~65% faster.</strong>
+            </a>
+          </li>
+          <li class="featured">
+            <a href="/docs/pages/home-page-optimization.html">
+              <em class="tldr-category">Optimisation</em>
+              <strong>Home page load optimisation</strong>
+              <span>356 ms → 211 ms (−41%); five calls → one BFF; calendar + finances SQL tightened.</span>
+            </a>
+          </li>
+          <li class="featured">
+            <a href="/docs/pages/calendar-page-optimization.html">
+              <em class="tldr-category">Optimisation</em>
+              <strong>Calendar page load optimisation</strong>
+              <span>Removed ~177 ms finances context; colours from me context; domain max ~32 ms.</span>
+            </a>
+          </li>
+          <li class="featured">
+            <a href="/docs/pages/concurrency-hardening.html">
+              <em class="tldr-category">Optimisation</em>
+              <strong>Concurrency hardening &amp; query optimisation</strong>
+              <span>Duplicate races → typed 409; @Version lost-update protection; fewer FOR UPDATE queries (V15).</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/security.html">
+              <strong>Security &amp; auth</strong>
+              <span>Login, route guards, JWTs, and team access.</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/observability.html">
+              <strong>Observability</strong>
+              <span>Spring Actuator, health, and trace IDs.</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/schedulers.html">
+              <strong>Scheduled jobs</strong>
+              <span>Demo date rollover, calendar email, token cleanup, and finance cache.</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/decisions.html">
+              <strong>Key architecture decisions</strong>
+              <span>Gradle modules, active team, and same-origin auth.</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/backend.html#error-contract">
+              <strong>API errors (RFC 9457)</strong>
+              <span>ProblemDetail, errorCode extensions, FE normalizer.</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/engineering-studies.html">
+              <strong>Study map → codebase</strong>
+              <span>Interview chapters linked to Spring, SQL, security, DevOps code.</span>
+            </a>
+          </li>
+          <li>
+            <a href="/docs/pages/architecture.html">
+              <strong>Architecture overview</strong>
+              <span>Monorepo layout, request flow, module composition.</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card-grid">
+        <a class="card" href="/docs/pages/explain-analyze-sargability.html">
+          <span class="card-category">Optimisation</span>
+          <h3>EXPLAIN ANALYZE &amp; sargability</h3>
+          <p>Seq scan → index scan — featured technical depth.</p>
+        </a>
+        <a class="card" href="/docs/pages/home-page-optimization.html">
+          <span class="card-category">Optimisation</span>
+          <h3>Home page load optimisation</h3>
+          <p>356 ms → 211 ms; five parallel fetches → one dashboard BFF; calendar query dedupe.</p>
+        </a>
+        <a class="card" href="/docs/pages/calendar-page-optimization.html">
+          <span class="card-category">Optimisation</span>
+          <h3>Calendar page load optimisation</h3>
+          <p>~177 ms finances context removed; team colours from me context; two parallel calendar GETs.</p>
+        </a>
+        <a class="card" href="/docs/pages/concurrency-hardening.html">
+          <span class="card-category">Optimisation</span>
+          <h3>Concurrency hardening</h3>
+          <p>Validator + unique index + DIV mapper; @Version; pessimistic locks removed where safe (V15).</p>
+        </a>
+        <a class="card" href="/docs/pages/overview.html">
+          <h3>Overview</h3>
+          <p>What Agenda is, tech stack, repo layout.</p>
+        </a>
+        <a class="card" href="/docs/pages/demo.html">
+          <h3>First run</h3>
+          <p>Explore the sample team or start a standalone instance with your own data.</p>
+        </a>
+        <a class="card" href="/docs/pages/local-dev.html">
+          <h3>Local development</h3>
+          <p>Start the app from a fresh clone with Compose.</p>
+        </a>
+        <a class="card" href="/docs/pages/product.html">
+          <h3>Product domains</h3>
+          <p>What each module does — with deep dive pages per module.</p>
+        </a>
+        <a class="card" href="/docs/pages/engineering-studies.html">
+          <h3>Engineering studies</h3>
+          <p>Personal study map linked to code in this repo.</p>
+        </a>
+        <a class="card" href="/docs/pages/data-model.html">
+          <h3>Data model</h3>
+          <p>Teams, tables, ER diagrams, Flyway timeline.</p>
+        </a>
+        <a class="card" href="/docs/pages/architecture.html">
+          <h3>Architecture</h3>
+          <p>Monorepo map and request flow.</p>
+        </a>
+        <a class="card" href="/docs/pages/decisions.html">
+          <h3>Key decisions</h3>
+          <p>Gradle modules, active team, Flyway, and auth.</p>
+        </a>
+        <a class="card" href="/docs/pages/testing.html">
+          <span class="card-category">Engineering</span>
+          <h3>Testing &amp; QA</h3>
+          <p>Spock, Testcontainers, JaCoCo — honest scope for a hobby project turned portfolio.</p>
+        </a>
+        <a class="card" href="/docs/pages/backend.html">
+          <h3>Backend</h3>
+          <p>Spring Boot modules, api vs runtime, domains.</p>
+        </a>
+        <a class="card" href="/docs/pages/observability.html">
+          <h3>Observability</h3>
+          <p>Metrics, health checks, and trace IDs.</p>
+        </a>
+        <a class="card" href="/docs/pages/schedulers.html">
+          <h3>Schedulers</h3>
+          <p>Demo date rollover, calendar notifications, finance cache, and auth cleanup.</p>
+        </a>
+        <a class="card" href="/docs/pages/frontend.html">
+          <h3>Frontend</h3>
+          <p>Next.js routes, auth, and the same-origin API.</p>
+        </a>
+        <a class="card" href="/docs/pages/infrastructure.html">
+          <h3>Infrastructure</h3>
+          <p>CI, versioned images, and Compose deployment.</p>
+        </a>
+        <a class="card" href="/docs/pages/security.html">
+          <h3>Security &amp; auth</h3>
+          <p>Browser and API flow, teams, and JWTs.</p>
+        </a>
+        <a class="card" href="/docs/pages/roadmap.html">
+          <h3>Trade-offs</h3>
+          <p>Honest gaps — tests, rate limits, roadmap.</p>
+        </a>
+      </div>
+
+      <h2>Repository</h2>
+      <p>
+        The repository contains <code>app-backend</code>, <code>app-frontend</code>, and the local Docker Compose setup.
+        These HTML pages are a curated subset for portfolio visitors.
+      </p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

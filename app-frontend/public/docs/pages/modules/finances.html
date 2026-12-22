@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finances module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-finances">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Finances module</h1>
+      <p class="docs-lead">Largest domain — budgets, transactions, treasury, reports, and analytics.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 3 JPA</span>
+        <span class="study-tag">Ch. 4 PostgreSQL</span>
+        <span class="study-tag">Ch. 5 REST</span>
+        <span class="study-tag">Ch. 7 Caching</span>
+        <span class="study-tag">EXPLAIN ANALYZE</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Team money management: categories/subcategories, budget entries (one per assignee per subcategory — Flyway V14; multiple entries per subcategory when assignees differ), income/expense/ongoing transactions, treasury accounts and balance snapshots, yearly budget wizard, monthly reports, compare views, user spend analytics, expected balance projection.</p>
+
+      <h2 id="llm-export">Yearly comparison export for external LLMs</h2>
+      <p>The <a href="/finances/analytics/yearly-comparisons/llm">yearly comparison export</a> builds a JSON package from monthly expense reports and finance context. Users can copy or download it, then paste a follow-up JSON request from an external model for selected transactions.</p>
+      <p>The browser resolves the requested categories, date ranges, and transaction kinds. It calls <code>GET /api/v1/finances/transactions/{kind}</code>, where the backend filters by active team and budget-entry frequency. The browser then filters by category and date, excludes income by default, and builds the follow-up export. Overlapping ranges can each show the same transaction, while the grand total counts it once. <a href="/docs/pages/ai-workflows.html#finance-regression">See how Codex verified the export</a>.</p>
+
+      <h2>Backend wiring</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>Location</th></tr></thead>
+        <tbody>
+          <tr><td>Gradle modules</td><td><code>finances-api</code> + <code>finances-runtime</code></td></tr>
+          <tr><td>API prefix</td><td><code>/api/v1/finances/…</code></td></tr>
+          <tr><td>Contracts</td><td><code>CategoryApi</code>, <code>TreasuryApi</code>, <code>YearlyBudgetApi</code>, <code>FinancesAnalyticsApi</code>, …</td></tr>
+          <tr><td>REST adapters</td><td><code>CategoryRestApi</code>, <code>FinancialTransactionsRestApi</code>, <code>FinancesAnalyticsRestApi</code>, <code>TreasuryRestApi</code>, …</td></tr>
+          <tr><td>Team context</td><td><code>@ActiveTeamId UUID teamId</code> on controllers — no team in URL</td></tr>
+          <tr><td>Errors</td><td><code>FinancesExceptionHandler</code> — codes like <code>transaction_*</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2>Analytics API (<code>/api/v1/finances/analytics</code>)</h2>
+      <p>Read-only comparisons, aggregations, and reports share one contract (<code>FinancesAnalyticsApi</code>) and REST adapter (<code>FinancesAnalyticsRestApi</code>):</p>
+      <table>
+        <thead><tr><th>Endpoint</th><th>Method</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>/compare/{kind}</code></td><td>GET</td><td>Side-by-side compare (ongoing / per-year / one-off)</td></tr>
+          <tr><td><code>/expected-balance</code></td><td>GET</td><td>Expected balance projection</td></tr>
+          <tr><td><code>/monthly-expenses/months/{months}</code></td><td>GET</td><td>Last N full months expense aggregation</td></tr>
+          <tr><td><code>/reports/monthly/build</code></td><td>POST</td><td>Build monthly report (wizard / view)</td></tr>
+          <tr><td><code>/reports/user</code></td><td>GET</td><td>Per-user spend report</td></tr>
+        </tbody>
+      </table>
+
+      <h2>SQL optimisation (study highlight)</h2>
+      <p>
+        Native queries in <code>CompareRepository</code> use <strong>sargable</strong> date bounds for <code>idx_tx_team_date</code>.
+        Full process, EXPLAIN ANALYZE before/after, and results:
+        <a href="/docs/pages/explain-analyze-sargability.html"><strong>EXPLAIN ANALYZE case study →</strong></a>
+      </p>
+
+      <h2>Caching</h2>
+      <ul>
+        <li><code>@Cacheable</code> on <code>FinancialTransactionQueryService</code> (top picks), <code>OngoingPathsService</code>, <code>MonthlyReportService</code></li>
+        <li>Caffeine managers: default TTL + dedicated 5-minute / 5-day managers in <code>CacheConfig</code></li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>app/(protected)/finances/**</code> — sub-layouts for transactions, treasury, analytics, reports</li>
+        <li>API: <code>finances/_api/</code> (route REST) + <code>lib/api/v1/finances/</code> (context/CRUD via <code>useFinances</code>); hooks <code>useFinances</code>, <code>useFinancesUi</code></li>
+        <li>Errors: <code>financesErrors.ts</code> maps backend codes to UI messages</li>
+      </ul>
+
+      <h2>Database tables</h2>
+      <p><code>financial_categories</code>, <code>financial_subcategories</code>, <code>financial_budget_entries</code> (nullable <code>username</code> = team-level entry), <code>financial_transactions</code>, <code>financial_yearly_budget</code>, <code>financial_yearly_budget_lines</code>, <code>treasury_account</code>, <code>treasury_snapshot</code> — all scoped by <code>team_id</code>.</p>
+
+      <a class="back-app" href="/finances">Open Finances in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

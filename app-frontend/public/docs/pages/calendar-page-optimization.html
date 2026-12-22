@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimisation — Calendar page — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="calendar-page-optimization">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/engineering-studies.html">← Engineering studies</a></p>
+      <span class="badge badge-star">Performance case study</span>
+      <p class="case-study-series">Optimisation</p>
+      <h1>Calendar page load optimisation</h1>
+      <p class="docs-lead">
+        The calendar route (<code>(protected)/calendar/</code>) accidentally pulled the full
+        <strong>finances context</strong> bundle (~177&nbsp;ms) only to colour participant chips and series strips.
+        We switched to <strong>team member colours from me context</strong> — same pattern as the home page —
+        and removed ~177&nbsp;ms of domain work per visit.
+      </p>
+
+      <div class="callout callout-featured">
+        <strong>Outcome:</strong> no <code>/finances/context</code> on calendar; slowest backend branch drops from
+        <strong>~177&nbsp;ms</strong> to <strong>~32&nbsp;ms</strong> (parallel calendar queries).
+        <table style="margin-top: 1rem;">
+          <thead><tr><th>Measure</th><th>Before</th><th>After</th><th>Saved</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>finances.context.load</code> on <code>/calendar</code></td>
+              <td><strong>~177&nbsp;ms</strong></td>
+              <td><strong>not called</strong></td>
+              <td>−177&nbsp;ms</td>
+            </tr>
+            <tr>
+              <td>Slowest domain branch</td>
+              <td>finances context</td>
+              <td><code>events/by-event-time</code> or <code>calendar/series</code> (~32&nbsp;ms each)</td>
+              <td>−145&nbsp;ms vs old bottleneck</td>
+            </tr>
+            <tr>
+              <td>Calendar domain HTTP requests</td>
+              <td>3 (finances + 2 calendar)</td>
+              <td>2 (events + series)</td>
+              <td>−1 request</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top: 0.75rem; margin-bottom: 0;">
+          Timings from dev logs with <code>@MeasureTime</code> and Hibernate SQL (June 2026, warm local Postgres).
+          Annotations were removed after shipping; re-profile ad hoc in dev if needed.
+        </p>
+      </div>
+
+      <h2>Current request flow</h2>
+      <div class="flow">Browser navigates to /calendar
+    ↓
+auth/me/context  (team members + primaryColorHex — already required)
+    ↓
+Parallel:
+    GET /api/v1/calendar/events/by-event-time?pastEntries=false  (~32ms)
+    GET /api/v1/calendar/series?pastEntries=true               (~32ms)  ← layout strip
+    ↓
+useTeamUserColors() — client-only, no extra HTTP</div>
+
+      <h2>The problem (before)</h2>
+      <p>
+        <code>useFinancesUi()</code> on the calendar page and several child components called
+        <code>useFinances()</code> → <code>GET /api/v1/finances/context</code>. Calendar only used
+        <code>colorForUser</code> and <code>userStyleForMatchingLabel</code> — both map cleanly to
+        <code>currentTeam.teamMembers[].primaryColorHex</code> and <code>displayName</code> from me context.
+      </p>
+      <table>
+        <thead><tr><th>Component</th><th>Used from finances context</th></tr></thead>
+        <tbody>
+          <tr><td><code>calendar/page.tsx</code></td><td><code>colorForUser</code> → event cards</td></tr>
+          <tr><td><code>ParticipantFilterBar</code></td><td><code>colorForUser</code> → filter chips</td></tr>
+          <tr><td><code>CalendarSeriesStrip</code></td><td><code>userStyleForMatchingLabel</code> → series titled after a user</td></tr>
+          <tr><td><code>CalendarEventCard</code></td><td><code>colorForUser</code> → left stripe</td></tr>
+          <tr><td><code>calendar/series/[seriesId]</code></td><td><code>colorForUser</code></td></tr>
+        </tbody>
+      </table>
+      <p>
+        Finances context runs <code>ensureBudgetEntriesForOwnedSubcategories</code> plus three entity-graph
+        repository loads before MapStruct — appropriate on finances pages, wasteful for calendar chrome.
+      </p>
+
+      <h2>The fix</h2>
+      <ol>
+        <li>Added <code>useTeamUserColors</code> — reads me context team members; exposes <code>colorForUser</code> and <code>userStyleForMatchingLabel</code> with hash fallback for unknown usernames.</li>
+        <li>Replaced <code>useFinancesUi</code> in all calendar route components listed above.</li>
+        <li>Left <code>calendar/layout.tsx</code> series-strip query unchanged (<code>GET /calendar/series</code>).</li>
+      </ol>
+      <p>
+        Mirrors the home page approach (<code>useTeamMemberColorForUser</code> in
+        <code>hooks/useTeamMemberColorForUser.ts</code>), extended for series-title matching.
+      </p>
+
+      <h2>Where it lives in the codebase</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>Location</th></tr></thead>
+        <tbody>
+          <tr><td>New hook</td><td><code>app-frontend/src/hooks/useTeamUserColors.ts</code></td></tr>
+          <tr><td>Calendar page</td><td><code>calendar/page.tsx</code></td></tr>
+          <tr><td>Layout (series strip)</td><td><code>calendar/layout.tsx</code></td></tr>
+          <tr><td>Components</td><td><code>ParticipantFilterBar</code>, <code>CalendarSeriesStrip</code>, <code>CalendarEventCard</code>, <code>EventCard</code></td></tr>
+          <tr><td>Series detail</td><td><code>calendar/series/[seriesId]/page.tsx</code></td></tr>
+          <tr><td>Notes (same pattern)</td><td><code>notes/_components/FolderListRow.tsx</code></td></tr>
+          <tr><td>Prior art</td><td><code>hooks/useTeamMemberColorForUser.ts</code> (home)</td></tr>
+          <tr><td>Dev timing (infra)</td><td><code>commons/…/MeasureTime.java</code> — ad hoc; no annotated methods in repo</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Other modules</h2>
+      <p>
+        <strong>Notes</strong> — <code>FolderListRow</code> used the same finances-ui trick for folder-name colours;
+        now uses <code>useTeamUserColors</code> (no <code>/finances/context</code> on notes routes).
+        <strong>Shopping, health, targets, recipes, info</strong> never pulled finances context for UI chrome.
+        Finances pages keep <code>/finances/context</code> where budget/category data is required.
+      </p>
+
+      <h2>Try it</h2>
+      <ol>
+        <li>Run backend with <code>dev</code> profile.</li>
+        <li>Optional: uncomment <code>app.logging.jpa-queries.enabled=true</code> in <code>application-dev.properties</code> (off by default).</li>
+        <li>Open Network tab; navigate to <strong>Calendar</strong> (<code>/calendar</code>).</li>
+        <li>Confirm: <strong>no</strong> <code>/finances/context</code>; two calendar GETs in parallel.</li>
+        <li>Participant filter chips and event stripes should still use each member’s <code>primaryColorHex</code> from settings.</li>
+      </ol>
+
+      <p>
+        Related:
+        <a href="/docs/pages/home-page-optimization.html">Home page optimisation</a> ·
+        <a href="/docs/pages/observability.html">Observability</a> ·
+        <a href="/docs/pages/frontend.html">Frontend architecture</a> ·
+        <a href="/docs/pages/engineering-studies.html">Engineering studies</a>
+      </p>
+
+      <a class="back-app" href="/calendar">Open calendar in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

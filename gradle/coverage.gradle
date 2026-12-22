@@ -1,0 +1,53 @@
+// JaCoCo rollout — uncomment module paths when they reach the 80% line-coverage gate.
+// Reports are generated for all modules; only enrolled modules fail ./gradlew check on violation.
+// Per-module opt-out: in the module's build.gradle:
+//   jacocoTestCoverageVerification { violationRules { failOnViolation = false } }
+//
+// Check progress: ./gradlew :<module-path>:jacocoTestReport
+ext.coverageEnrolledModules = [
+        // ── app-core (prefer commons; skip webapp/config/database/schedulers unless slice tests exist) ──
+        ':app-backend:app-core:commons',
+        // ':app-backend:app-core:config',
+        // ':app-backend:app-core:database',
+        // ':app-backend:app-core:schedulers',
+        // ':app-backend:app-core:webapp',
+
+        // ── auth ──
+        // ':app-backend:app-core:auth:auth-api',       // contracts only — usually skip
+        // ':app-backend:app-core:auth:auth-runtime',
+
+        // ── product domains (*-runtime first; *-api is mostly DTOs — usually skip) ──
+        // ':app-backend:calendar:calendar-api',
+        // ':app-backend:calendar:calendar-runtime',
+        // ':app-backend:finances:finances-api',
+        // ':app-backend:finances:finances-runtime',  // baseline ~3% in-scope (Mar 2026 specs)
+        // ':app-backend:health:health-api',
+        // ':app-backend:health:health-runtime',
+        // ':app-backend:home:home-api',
+        ':app-backend:home:home-runtime',
+        // ':app-backend:info:info-api',
+        ':app-backend:info:info-runtime',
+        // ':app-backend:notes:notes-api',
+        // ':app-backend:notes:notes-runtime',
+        // ':app-backend:recipes:recipes-api',
+        ':app-backend:recipes:recipes-runtime',
+        // ':app-backend:shopping:shopping-api',
+        // ':app-backend:shopping:shopping-runtime',
+        // ':app-backend:targets:targets-api',
+        // ':app-backend:targets:targets-runtime',
+] as Set
+
+// In-scope for the 80% gate: validator/, service/, MapStruct @Mapper interfaces (impl excluded).
+ext.jacocoCoverageExcludes = [
+        '**/generated/**',
+        '**/*ConverterImpl.*',
+        '**/*MapperImpl.*',
+        '**/domain/**',
+        '**/dto/**',
+        '**/repo/**',
+        '**/*RestApi.*',
+        '**/*Config.*',
+        '**/config/**',
+        '**/error/**',
+        '**/exceptions/**',
+]

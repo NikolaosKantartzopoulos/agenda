@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Product domains — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="product">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Product domains</h1>
+      <p class="docs-lead">Each area maps to a backend module pair and a frontend route group. Use <strong>Deep dive ↗</strong> for wiring details and study-topic links.</p>
+
+      <div class="callout">
+        Interview study topics mapped to this codebase:
+        <a href="/docs/pages/engineering-studies.html">Engineering studies</a>
+        (includes <strong>EXPLAIN ANALYZE</strong> on finances reporting).
+      </div>
+
+      <div class="module-heading-row">
+        <h2>Finances</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/finances.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Categories, subcategories, budget entries (one per assignee per subcategory — V14), transactions (income/expense/ongoing), treasury accounts and snapshots, yearly budgets, monthly report wizard, analytics under <code>/api/v1/finances/analytics/…</code>, and compare views. The largest domain — includes sargable SQL optimisation on transaction date filters.</p>
+
+      <div class="module-heading-row">
+        <h2>Calendar</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/calendar.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Events and recurring series, range queries, participant filters, notification rollover job, Caffeine-cached reads.</p>
+
+      <div class="module-heading-row">
+        <h2>Notes</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/notes.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Folder tree and note entries — create, edit, move between folders. Folder APIs use <code>NoteFolderDto</code>; create note reuses an existing folder when the title matches. Transactional services.</p>
+
+      <div class="module-heading-row">
+        <h2>Shopping</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/shopping.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Categories, subcategories, and items for household shopping lists.</p>
+
+      <div class="module-heading-row">
+        <h2>Health</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/health.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Daily logs, graphs, user targets, cycling route statistics and ride history.</p>
+
+      <div class="module-heading-row">
+        <h2>Targets</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/targets.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Team goals with success/failure tracking and completion reports.</p>
+
+      <div class="module-heading-row">
+        <h2>Recipes</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/recipes.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Recipe list, create, view, edit — team-scoped favourites.</p>
+
+      <div class="module-heading-row">
+        <h2>Info</h2>
+        <a class="module-deep-link" href="/docs/pages/modules/info.html" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>Seasonal fruits and vegetables reference (global data, admin-maintained seasons).</p>
+
+      <div class="module-heading-row">
+        <h2>Auth, teams &amp; settings</h2>
+        <a class="module-deep-link" href="/docs/pages/security.html#teams" target="_blank" rel="noopener noreferrer">Deep dive ↗</a>
+      </div>
+      <p>JWT login, refresh rotation, team membership, active team selection, and user profiles.</p>
+
+      <h2>Team scoping</h2>
+      <p>Most modules operate on the user’s <strong>currently active team</strong>. Switching teams in settings changes which data you see — the API resolves team server-side rather than embedding team IDs in every URL. See <a href="/docs/pages/decisions.html">Key decisions</a>.</p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimisation — Home page — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="home-page-optimization">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/engineering-studies.html">← Engineering studies</a></p>
+      <span class="badge badge-star">Performance case study</span>
+      <p class="case-study-series">Optimisation</p>
+      <h1>Home page load optimisation</h1>
+      <p class="docs-lead">
+        The protected home route (<code>(protected)/page.tsx</code>) went from <strong>five parallel widget API calls</strong>
+        plus SSR me context to <strong>one dashboard bundle</strong> — after measuring with dev-only tooling, tightening
+        finances context queries, caching auth lookups, and adding a backend BFF with a frontend provider.
+      </p>
+
+      <div class="callout callout-featured">
+        <strong>Outcome (current):</strong> with a valid session, the critical path is
+        <code>SSR auth/me/context (~23&nbsp;ms)</code> + <code>GET /api/v1/home/dashboard (~188&nbsp;ms)</code>
+        = <strong>~211&nbsp;ms</strong> and <strong>2 HTTP round-trips</strong> for all widgets
+        (agenda, quick-add picks, recent transactions, finances context maps).
+        <table style="margin-top: 1rem;">
+          <thead><tr><th>Measure</th><th>Before (initial)</th><th>After (current)</th><th>Saved</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>/finances/context</code> alone (profiling)</td>
+              <td><strong>333&nbsp;ms</strong></td>
+              <td><strong>78&nbsp;ms</strong> standalone · <strong>38&nbsp;ms</strong> inside dashboard</td>
+              <td>−255&nbsp;ms (−77%) · −295&nbsp;ms (−89%) in bundle</td>
+            </tr>
+            <tr>
+              <td>Home widgets (slowest parallel branch)</td>
+              <td><strong>~333&nbsp;ms</strong> — five client calls; finances dominated</td>
+              <td><strong>188&nbsp;ms</strong> — one <code>/home/dashboard</code> bundle</td>
+              <td>−145&nbsp;ms (−44%)</td>
+            </tr>
+            <tr>
+              <td>Full home backend (SSR me + widgets)</td>
+              <td><strong>~356&nbsp;ms</strong> (23 + 333)</td>
+              <td><strong>~211&nbsp;ms</strong> (23 + 188)</td>
+              <td><strong>−145&nbsp;ms (−41%)</strong></td>
+            </tr>
+            <tr>
+              <td>Critical-path HTTP requests</td>
+              <td>6 (SSR me + 5 parallel)</td>
+              <td>2 (SSR me + dashboard)</td>
+              <td>−4 requests (−67%)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top: 0.75rem; margin-bottom: 0;">
+          Timings from dev logs on a warm local Postgres dataset (June 2026).
+          <strong>333&nbsp;ms</strong> = <code>/finances/context</code> before entity-graph / query work.
+          <strong>78&nbsp;ms</strong> = same endpoint after that step, still as a standalone REST call.
+          <strong>38&nbsp;ms</strong> = finances slice inside <code>home/dashboard</code> (shared transaction, one active-team gate).
+          A third request at <strong>+2&nbsp;s</strong> prefetches the full ongoing list for the <strong>30 Days</strong> button — off the critical path.
+        </p>
+      </div>
+
+      <h2>Current request flow</h2>
+      <div class="flow">Browser navigates to /
+    ↓
+proxy.ts (refresh access cookie if expired)
+    ↓
+SSR protected layout → GET /auth/me/context  (~23ms)
+    ↓
+MeProvider(initialData) — no duplicate client /me on hydrate
+    ↓
+HomeDashboardProvider → GET /api/v1/home/dashboard  (~188ms)
+    ├─ auth.active-team (once)
+    ├─ calendar home-today (one series load + combined event query)
+    ├─ top ongoing picks + latest 5 txs
+    └─ finances context
+    ↓
++2s: usePrefetchHomeData → GET /finances/transactions/ongoing
+    (cache key ['tx', teamId, 'ongoing'] for /finances/transactions/ongoing/all)</div>
+
+      <h2>The problem (before)</h2>
+      <p>
+        Four home widgets each fetched as soon as <code>activeTeamId</code> was ready.
+        TanStack Query deduped <code>/finances/context</code> to <strong>one</strong> in-flight request when
+        quick-add and recent-tx both called <code>useFinances()</code>, but the browser still opened
+        <strong>five HTTP connections</strong> and each endpoint ran its own filter / active-team stack.
+      </p>
+      <table>
+        <thead><tr><th>Component</th><th>Endpoint(s) — historical</th></tr></thead>
+        <tbody>
+          <tr><td><code>HomeTodayAgenda</code></td><td><code>/calendar/events/today</code>, <code>/calendar/events/notify-today</code></td></tr>
+          <tr><td><code>HomeQuickAddGrid</code></td><td><code>/finances/transactions/ongoing/top-picks</code>, <code>/finances/context</code></td></tr>
+          <tr><td><code>HomeRecentOngoingTx</code></td><td><code>/finances/transactions/ongoing/latest</code>, <code>/finances/context</code> (deduped)</td></tr>
+          <tr><td>Protected layout (SSR)</td><td><code>/auth/me/context</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2>Four layers of fixes</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>What changed</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>1 — Finances context SQL</strong></td>
+            <td>Entity graphs on context repos; <code>FinancesContextLoadService</code> split from ensure step</td>
+            <td><code>/finances/context</code> <strong>333&nbsp;ms → 78&nbsp;ms</strong> (−77%)</td>
+          </tr>
+          <tr>
+            <td><strong>2 — Auth per request</strong></td>
+            <td><code>AuthenticatedUserLookupService</code> — request attribute cache + <code>@NamedEntityGraph</code> user load</td>
+            <td>One DB user fetch per HTTP request (JWT filter, me, active-team)</td>
+          </tr>
+          <tr>
+            <td><strong>3 — Home BFF + FE provider</strong></td>
+            <td><code>GET /api/v1/home/dashboard</code>; <code>HomeDashboardProvider</code>; widget refactor</td>
+            <td>Five widget calls → one bundle <strong>~188&nbsp;ms</strong>; critical path <strong>−41%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>4 — Calendar home-today query</strong></td>
+            <td><code>GET /api/v1/calendar/events/home-today</code>; <code>findHomeTodayCandidates</code> JPQL; dashboard uses <code>getHomeTodayEvents</code></td>
+            <td>Calendar slice inside dashboard: <strong>4 SQL → 2</strong> (one <code>event_entry_series</code> + one combined <code>event_entries</code> query)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Phase 1 — Dev observability (still in repo)</h2>
+      <p>
+        Used to find bottlenecks before changing product behaviour. Infrastructure remains; investigation annotations were removed after shipping.
+      </p>
+      <table>
+        <thead><tr><th>Tool</th><th>Location</th><th>Current state</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>@MeasureTime</code> + <code>MeasureTimeAspect</code></td>
+            <td><code>commons/…/timing/</code>, <code>@Profile("dev")</code></td>
+            <td>Ready to use — <strong>no methods annotated</strong> in repo today. Add <code>@MeasureTime("label")</code> ad hoc; logs <code>MeasureTime {label} duration={ms}ms</code></td>
+          </tr>
+          <tr>
+            <td>JPA SQL logging</td>
+            <td><code>JpaQueryLoggingConfiguration</code>, <code>application-dev.properties</code></td>
+            <td><strong>Off by default</strong> — uncomment the block under “Dev observability modes” to enable Hibernate SQL + bind params (no Spring JPA transaction noise)</td>
+          </tr>
+          <tr>
+            <td>Dev config split</td>
+            <td><code>application-dev.properties</code></td>
+            <td>Observability toggles isolated from base <code>application.properties</code></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Phase 2 — Auth: one user load per request</h2>
+      <p>
+        JWT validation, <code>/auth/me/context</code>, and active-team checks could each load
+        <code>AgendaApplicationUser</code> from the database on the same HTTP request.
+      </p>
+      <p><strong>Fix:</strong> <code>AuthenticatedUserLookupService</code> — request-scoped cache (request attribute → SecurityContext principal → DB via <code>findWithActiveTeamByUsername</code> with <code>@NamedEntityGraph</code>).</p>
+      <p>Wired into <code>AgendaApplicationUserDetailsService</code>, <code>MeServiceImpl</code>, and <code>ActiveTeamLookupService</code>.</p>
+
+      <h2>Phase 3 — Backend BFF: <code>home</code> module</h2>
+      <p>
+        Gradle modules <code>home-api</code> + <code>home-runtime</code>, wired in <code>webapp/build.gradle</code>.
+        Orchestration delegates to existing domain APIs (no duplicated business logic):
+      </p>
+      <pre><code>GET /api/v1/home/dashboard?tz=…&amp;topPicksLimit=18&amp;latestLimit=5
+
+HomeDashboardResponse {
+  eventsToday, notifyToday,
+  topPicks, latestOngoingTransactions,
+  financesContext
+}</code></pre>
+      <p>
+        <code>HomeDashboardServiceImpl</code> calls <code>CalendarApi</code>, <code>FinancialTransactionApi</code>,
+        and <code>FinancesContextApi</code> in one <code>@Transactional(readOnly = true)</code> method.
+        Calendar data comes from <code>CalendarApi.getHomeTodayEvents</code> (one call returning
+        <code>eventsToday</code> + <code>notifyToday</code>) — not separate today/notify-today endpoints.
+      </p>
+
+      <h2>Phase 3b — Calendar: one home-today query</h2>
+      <p>
+        Inside the dashboard transaction, the first version still called
+        <code>getEventsToday</code> and <code>getEventsNotifyToday</code> separately — each loaded
+        <code>event_entry_series</code> and ran its own <code>event_entries</code> range query (4 SQL total).
+      </p>
+      <p><strong>Fix:</strong> dedicated calendar endpoint and service method:</p>
+      <pre><code>GET /api/v1/calendar/events/home-today?tz=…
+
+CalendarHomeTodayResponse {
+  eventsToday,   // future events today (by event_datetime)
+  notifyToday    // reminders today (by notify_datetime)
+}</code></pre>
+      <p>
+        <code>CalendarQueryService.getHomeTodayEvents</code> loads series IDs once, then
+        <code>EventEntryRepository.findHomeTodayCandidates</code> — one JPQL query with an
+        <code>OR</code> on <code>event_datetime</code> and <code>notify_datetime</code> in today’s window.
+        Results are split in memory; participant usernames load once for all candidates.
+        Cache name: <code>calendarHomeToday</code> (evicted with other calendar caches on writes).
+        Standalone <code>/events/today</code> and <code>/events/notify-today</code> remain for other callers.
+      </p>
+
+      <h2>Phase 4 — Frontend (current)</h2>
+      <ol class="process-steps">
+        <li><strong><code>HomeDashboardProvider</code></strong> (<code>home/_context/home-dashboard-context.tsx</code>) — single TanStack Query via <code>getHomeDashboard()</code>; builds lookup maps once.</li>
+        <li><strong>Widgets</strong> — <code>HomeTodayAgenda</code>, <code>HomeQuickAddGrid</code>, <code>HomeRecentOngoingTx</code> read from provider (no per-widget API hooks).</li>
+        <li><strong>Agenda colours</strong> — <code>useTeamMemberColorForUser()</code> from MeContext team members (agenda does not call <code>useFinancesUi</code>).</li>
+        <li><strong>Quick-add stagger</strong> — grid mounts 300&nbsp;ms after dashboard data arrives (<code>page.tsx</code>).</li>
+        <li><strong>Recent tx UI</strong> — <code>useFinancesUi({ contextOverride: dashboard.financesContext })</code> for labels/colours without a second <code>/finances/context</code> fetch.</li>
+        <li><strong>30 Days prefetch</strong> — <code>usePrefetchHomeData</code> warms <code>['tx', teamId, 'ongoing']</code> after 2&nbsp;s for <code>HomeMiniNavbar</code> → <code>/finances/transactions/ongoing/all</code>.</li>
+        <li><strong>MeProvider hydration</strong> — one-frame defer + SSR <code>initialData</code> sync (<code>me-context.tsx</code>) avoids duplicate client <code>/auth/me/context</code>.</li>
+        <li><strong>Invalidation</strong> — <code>invalidateHomeDashboard</code> from calendar, transaction, and finances mutation helpers.</li>
+      </ol>
+
+      <h2>Before vs after</h2>
+      <div class="plan-compare">
+        <div class="plan-box bad">
+          <h4>Before — client (after SSR me)</h4>
+          <pre>Parallel @ mount:
+  GET /calendar/events/today
+  GET /calendar/events/notify-today
+  GET /finances/transactions/ongoing/top-picks
+  GET /finances/transactions/ongoing/latest
+  GET /finances/context  (once, deduped)
+
++2s: GET /finances/transactions/ongoing  (prefetch)</pre>
+        </div>
+        <div class="plan-box good">
+          <h4>After — client (current)</h4>
+          <pre>GET /api/v1/home/dashboard  (~188ms)
+  ├─ calendar home-today (2 SQL)
+  ├─ top picks + latest ongoing
+  └─ finances context
+
++2s (non-blocking):
+  GET /finances/transactions/ongoing
+  → 30 Days button</pre>
+        </div>
+      </div>
+
+      <table>
+        <thead><tr><th>Metric</th><th>Before</th><th>After</th><th>Saved</th></tr></thead>
+        <tbody>
+          <tr><td>Client API round-trips (widgets @ mount)</td><td>5 parallel</td><td><strong>1</strong></td><td>−80%</td></tr>
+          <tr><td>Full home backend (me + widgets)</td><td>~356&nbsp;ms</td><td>~211&nbsp;ms</td><td><strong>−145&nbsp;ms (−41%)</strong></td></tr>
+          <tr><td><code>/finances/context</code></td><td>333&nbsp;ms</td><td>38&nbsp;ms (in bundle)</td><td>−89%</td></tr>
+          <tr><td>30 Days prefetch</td><td>+2s @ mount (with parallel widgets)</td><td>+2s after dashboard</td><td>Off critical path</td></tr>
+          <tr><td>Duplicate <code>auth/me</code> on hydrate</td><td>Common</td><td>Fixed (SSR-first)</td><td>−1 request</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Where it lives in the codebase</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>Location</th></tr></thead>
+        <tbody>
+          <tr><td>Backend BFF</td><td><code>app-backend/home/</code> — <code>HomeDashboardRestApi</code>, <code>HomeDashboardServiceImpl</code></td></tr>
+          <tr><td>Calendar home-today</td><td><code>calendar-api/dto/CalendarHomeTodayResponse.java</code>; <code>CalendarQueryService.getHomeTodayEvents</code>; <code>EventEntryRepository.findHomeTodayCandidates</code>; <code>CalendarGetRestApi</code> <code>/events/home-today</code></td></tr>
+          <tr><td>Auth cache</td><td><code>auth-runtime/…/AuthenticatedUserLookupService.java</code></td></tr>
+          <tr><td>Finances context load split</td><td><code>finances-runtime/…/FinancesContextLoadService.java</code></td></tr>
+          <tr><td>Dev timing (infra)</td><td><code>commons/…/MeasureTime.java</code>, <code>MeasureTimeAspect.java</code></td></tr>
+          <tr><td>FE API + types</td><td><code>app-frontend/src/lib/api/v1/home/</code></td></tr>
+          <tr><td>FE provider</td><td><code>home/_context/home-dashboard-context.tsx</code></td></tr>
+          <tr><td>Home page</td><td><code>app-frontend/src/app/(protected)/page.tsx</code></td></tr>
+          <tr><td>30 Days prefetch</td><td><code>home/_quick-add/_hooks/usePrefetchHomeData.ts</code></td></tr>
+          <tr><td>Agenda colours</td><td><code>hooks/useTeamMemberColorForUser.ts</code></td></tr>
+          <tr><td>Invalidation</td><td><code>home/_helpers/invalidateHomeDashboard.ts</code> + calendar / tx helpers</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Try it</h2>
+      <ol>
+        <li>Run backend with <code>dev</code> profile (<code>./gradlew :app-backend:app-core:webapp:bootRun</code>).</li>
+        <li>Optional: uncomment the SQL block in <code>application-dev.properties</code> for query-level debugging.</li>
+        <li>Open browser devtools → Network; hard-refresh <strong>Home</strong> (<code>/</code>).</li>
+        <li>Critical path: one <code>/api/v1/home/dashboard</code> after document load; SSR already resolved me context.</li>
+        <li>After ~2&nbsp;s: optional <code>/api/v1/finances/transactions/ongoing</code> prefetch (30 Days warm cache).</li>
+        <li>To re-profile: add <code>@MeasureTime("my.label")</code> on any service method in dev.</li>
+      </ol>
+
+      <p>
+        Related:
+        <a href="/docs/pages/observability.html">Observability</a> ·
+        <a href="/docs/pages/security.html">Security &amp; auth</a> ·
+        <a href="/docs/pages/frontend.html">Frontend architecture</a> ·
+        <a href="/docs/pages/engineering-studies.html">Engineering studies</a>
+      </p>
+
+      <a class="back-app" href="/">Open home in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

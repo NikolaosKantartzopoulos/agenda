@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security &amp; auth — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="security">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/backend.html">← Backend</a></p>
+      <h1>Security &amp; auth</h1>
+      <p class="docs-lead">
+        Authentication, teams, and authorization — how the Next.js frontend and Spring Boot backend
+        work together using HTTP-only JWT cookies, refresh rotation, and server-side active team context.
+      </p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 8 Security</span>
+        <span class="study-tag">Ch. 2 Filters</span>
+        <span class="study-tag">JWT</span>
+      </div>
+
+      <h2>On this page</h2>
+      <ul>
+        <li><a href="#overview">Overview &amp; filter chain</a></li>
+        <li><a href="#login">Login &amp; cookies</a></li>
+        <li><a href="#fe-guards">Frontend guards (proxy.ts, refresh-session, apiFetch)</a></li>
+        <li><a href="#be-jwt">Backend JWT &amp; refresh</a></li>
+        <li><a href="#teams">Teams &amp; active team authorization</a></li>
+        <li><a href="#dual">Same-origin requests in Compose</a></li>
+        <li><a href="#module">Auth module wiring &amp; database</a></li>
+        <li><a href="#secrets">Secrets, errors, signup</a></li>
+      </ul>
+
+      <h2 id="overview">Overview &amp; filter chain</h2>
+      <p>
+        <strong>Authentication</strong> = who you are (JWT in cookies).
+        <strong>Authorization</strong> = what you may do (team membership + active team for module APIs).
+        Tokens are never stored in <code>localStorage</code> — only HttpOnly cookies the browser sends automatically.
+      </p>
+      <div class="flow">Browser request
+  │
+  ├─ FE: proxy.ts (page routes) OR apiFetch (API calls)
+  │      credentials: 'include' → cookies forwarded
+  │
+  └─ BE filter chain (order matters):
+       1. JwtTokenFilter          → parse access_token, set SecurityContext
+       2. TeamMembershipAuthorizationFilter → require active team on /api/v1/{module}/…
+       3. Controller              → @ActiveTeamId, @CurrentUsername injected
+       4. UserRequestMetricsFilter → per-user Prometheus counter (after auth)</div>
+
+      <h2 id="login">1. Login — backend sets cookies</h2>
+      <p>Login returns an empty body and two <code>Set-Cookie</code> headers. JavaScript cannot read the JWT payload.</p>
+      <p><strong>Backend</strong> — <code>AuthRestApi.java</code> delegates cookie I/O to <code>AuthSessionService</code>:</p>
+      <pre><code>@PostMapping("/login")
+@ResponseStatus(HttpStatus.OK)
+public void login(@Valid @RequestBody LoginRequestDto request, HttpServletResponse response) {
+    authSessionService.login(request, response);
+}</code></pre>
+      <p><strong>Frontend</strong> — login form:</p>
+      <pre><code>await fetch(`${API_BASE}/v1/auth/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+});</code></pre>
+      <p>Next.js rewrites same-origin <code>/api</code> calls to the backend service. Cookies bind to the frontend host.</p>
+
+      <h2 id="fe-guards">2. Frontend — three layers of protection</h2>
+
+      <h3>A. Edge proxy (page navigation)</h3>
+      <p>Runs before protected App Router pages. Public prefixes: <code>/auth</code>, <code>/docs</code>, <code>/api</code>, static assets.</p>
+      <pre><code>// proxy.ts
+const access = req.cookies.get('access_token')?.value;
+const hasRefresh = req.cookies.has('refresh_token');
+
+if (!access && !hasRefresh) {
+    return NextResponse.redirect(buildLoginRedirectUrl(req, pathname));
+}
+
+if (needsRefresh) {
+    const refreshRes = await fetch(`${apiBase}/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { cookie: req.headers.get('cookie') ?? '' },
+    });
+    if (refreshRes.ok) {
+        forwardSetCookies(refreshRes, res);
+        return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+}</code></pre>
+      <p><code>resolveApiBaseFromRequest</code> uses <code>x-forwarded-host</code> so refresh works when the frontend runs behind a proxy.</p>
+
+      <h3>B. refresh-session route (Server Components)</h3>
+      <p>Server Components cannot write cookies. When <code>loadMeContextOrRedirect</code> fails, it redirects here:</p>
+      <pre><code>// loadMeContext.ts — protected layout
+const me = await loadMeContext();
+if (me) return me;
+
+if (store.get('refresh_token')?.value) {
+    redirect(`/api/auth/refresh-session?next=${next}`);
+}
+redirect(`/auth/login?next=${next}`);</code></pre>
+      <pre><code>// app/api/auth/refresh-session/route.ts
+const refreshRes = await fetch(`${apiBase}/v1/auth/refresh`, {
+    method: 'POST',
+    headers: { cookie: cookieHeader },
+});
+if (!refreshRes.ok) return NextResponse.redirect(loginUrl);
+
+const res = NextResponse.redirect(destination);
+forwardSetCookies(refreshRes, res);  // Route Handler CAN set cookies
+return res;</code></pre>
+      <p>This pairs with <code>proxy.ts</code>: proxy refreshes on edge; route handler refreshes when SSR needs a valid session.</p>
+
+      <h3>C. apiFetch (client &amp; in-app API calls)</h3>
+      <pre><code>// apiFetch.ts
+let res = await fetch(input, { credentials: 'include', cache: 'no-store', ...opts });
+
+if (!isRefreshCall && (res.status === 401 || res.status === 403)) {
+    await refreshOnce();   // deduped in-flight refresh
+    res = await fetch(input, opts);
+}
+
+if (res.status === 401) throw new LoginRequiredError();
+// 4xx/5xx → parse RFC 9457 ProblemDetail envelope</code></pre>
+      <p>Module clients (<code>calendar-client.ts</code>, <code>notes-client.ts</code>, …) all go through <code>apiFetch</code>.</p>
+
+      <h2 id="be-jwt">3. Backend — JWT validation &amp; refresh rotation</h2>
+
+      <h3>JwtTokenFilter</h3>
+      <p>Servlet filter (before Spring MVC). Skips public auth POSTs and actuator.</p>
+      <pre><code>String token = authCookieResolver.resolveAccessToken(req);
+Claims claims = jwtTokenService.parseAndValidate(token);
+UserDetails user = uds.loadUserByUsername(claims.getSubject());
+SecurityContextHolder.getContext().setAuthentication(
+    new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities())
+);</code></pre>
+
+      <h3>AuthCookieResolver</h3>
+      <p>Reads the configured cookie name (<code>access_token</code> / <code>refresh_token</code>) and returns the first value that <code>JwtTokenService.parseAndValidate</code> accepts for <em>this</em> instance. Cross-deployment cookies are skipped automatically when issuer, audience, or secret do not match.</p>
+      <pre><code>security.jwt.issuer=agenda-personal
+security.jwt.audience=agenda-personal-web</code></pre>
+
+      <h3>Refresh rotation</h3>
+      <pre><code>@PostMapping("/refresh")
+@ResponseStatus(HttpStatus.OK)
+public void refresh(HttpServletRequest req, HttpServletResponse response) {
+    authSessionService.refresh(req, response);
+    // AuthSessionService → AuthApi.refreshJwtTokens; DB rotation inside RefreshTokenServiceImpl
+}</code></pre>
+      <p><strong>Idempotent refresh cache (15s):</strong> <code>proxy.ts</code> and <code>refresh-session</code> can fire in parallel. Backend returns the same rotated pair for duplicate refresh requests within 15 seconds — avoids <code>refresh_revoked</code> on the second call.</p>
+
+      <h3>Logout</h3>
+      <p><code>POST /api/v1/auth/logout</code> — revokes refresh token in DB, clears both cookies via <code>Set-Cookie</code> max-age=0.</p>
+
+      <h2 id="teams">4. Teams &amp; active team authorization</h2>
+      <p>
+        Product data is scoped by <strong>team</strong>. Users belong to many teams via <code>agenda_user_teams</code>.
+        One team is <strong>currently active</strong> per user (<code>currently_active_team</code> on the user row).
+        Module URLs are <code>/api/v1/finances/…</code> — no <code>{teamId}</code> in every path (see <a href="/docs/pages/decisions.html">Key decisions</a>).
+      </p>
+
+      <h3>Setting active team</h3>
+      <pre><code>// TeamMembershipRestApi.java
+@PostMapping("/users/me/active-team")
+@ResponseStatus(HttpStatus.NO_CONTENT)
+public void setActiveTeam(@CurrentUsername String username,
+                          @Valid @RequestBody SetActiveTeamRequest body) {
+    teamMembershipApi.setActiveTeam(username, body.teamId());
+}</code></pre>
+      <p>FE: Settings → Teams. Requires ACTIVE membership in <code>agenda_user_teams</code>.</p>
+
+      <h3>ActiveTeamContext — single source of truth</h3>
+      <pre><code>// ActiveTeamContext.java
+public UUID requireActiveTeamId(String username) {
+    var user = userRepository.findByUsername(username)...;
+    var team = user.getCurrentlyActiveTeam();
+    if (team == null) throw TeamException.of(ACTIVE_TEAM_NOT_SET);
+    if (!userTeamRepository.userHasActiveMembership(username, teamId))
+        throw TeamException.of(ACTIVE_TEAM_FORBIDDEN_NOT_MEMBER);
+    return teamId;
+}</code></pre>
+
+      <h3>Injected into controllers</h3>
+      <pre><code>// ActiveTeamIdArgumentResolver.java
+public Object resolveArgument(...) {
+    return activeTeamContext.requireActiveTeamIdForCurrentUser();
+}
+
+// Finances example
+@GetMapping
+public List&lt;BudgetEntryDto&gt; listForTeam(@ActiveTeamId UUID teamId) {
+    return budgetEntryApi.listByTeam(teamId);
+}</code></pre>
+
+      <h3>TeamMembershipAuthorizationFilter</h3>
+      <p>After JWT auth, blocks <code>/api/v1/finances/</code>, <code>/api/v1/calendar/</code>, etc. unless user has active team set and is an ACTIVE member. Skips <code>/api/v1/auth/</code> and <code>/actuator/</code>. Team-admin routes use explicit <code>/api/v1/teams/{teamId}/…</code>.</p>
+
+      <h3>Me context (bootstrap)</h3>
+      <pre><code>// MeRestApi.java
+@GetMapping("/api/v1/auth/me/context")
+public MeContextDto myContext(@CurrentUsername String username) {
+    return meApi.loadContext(username);  // user, teams, active team, theme, …
+}</code></pre>
+      <p>Protected layout calls this via <code>loadMeContext</code> and wraps the app in <code>MeProvider</code>.</p>
+
+      <h2 id="dual">5. Same-origin requests in Compose</h2>
+      <p>The frontend handles requests from the browser on loopback and forwards <code>/api</code> to the backend over the Compose network. The browser receives host-only JWT cookies, and Compose generates a local signing key for each credentials volume.</p>
+
+      <h2 id="module">6. Auth module wiring &amp; database</h2>
+      <p>Gradle: <code>auth-api</code> (DTOs, interfaces) + <code>auth-runtime</code> (controllers, filters, services, entities).</p>
+      <table>
+        <thead><tr><th>Component</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td><code>AuthRestApi</code> + <code>AuthSessionService</code></td><td>Login, logout, refresh — cookie read/write via servlet response</td></tr>
+          <tr><td><code>MeRestApi</code></td><td><code>/api/v1/auth/me/context</code>, profile patch</td></tr>
+          <tr><td><code>TeamMembershipRestApi</code></td><td>Teams, invites, roles, active team, admin routes</td></tr>
+          <tr><td><code>JwtTokenFilter</code></td><td>Cookie → SecurityContext</td></tr>
+          <tr><td><code>TeamMembershipAuthorizationFilter</code></td><td>Module route team gate</td></tr>
+          <tr><td><code>RefreshTokenServiceImpl</code></td><td>Rotation, purge job, idempotent cache</td></tr>
+          <tr><td><code>UserRequestMetricsFilter</code></td><td><code>schedule_http_requests_total</code> — see <a href="/docs/pages/observability.html">Observability</a></td></tr>
+        </tbody>
+      </table>
+
+      <h3>Database tables</h3>
+      <ul>
+        <li><code>agenda_application_users</code> — includes <code>currently_active_team</code> FK</li>
+        <li><code>agenda_application_teams</code></li>
+        <li><code>agenda_user_teams</code> — membership, role, invite lifecycle (renamed from <code>user_teams</code> in V14)</li>
+        <li><code>auth_refresh_tokens</code> — hashed refresh tokens, rotation chain (JTI)</li>
+      </ul>
+
+      <h3>Frontend settings</h3>
+      <ul>
+        <li><code>/settings/users/me</code> — profile</li>
+        <li><code>/settings/users/me/teams</code> — teams &amp; active team switch</li>
+      </ul>
+
+      <h2 id="secrets">7. Secrets, errors &amp; signup</h2>
+      <ul>
+        <li>Compose generates the database password and JWT signing key on first run and keeps them in a local Docker volume.</li>
+        <li>Local cookies are host-only and use <code>SameSite=Lax</code>.</li>
+        <li>Errors use RFC 9457 <code>ProblemDetail</code>: <code>{ "status": 400, "detail": "…", "errorCode": "active_team_not_set", "traceId": "…" }</code></li>
+        <li>Standalone mode allows Signup. In demo mode, the login page shows the shared account supplied at runtime, and the API rejects signup requests.</li>
+        <li>The local demo generates a shared password when it creates the sample database. Hosted deployments supply the shared login, database password, and signing key at runtime. See <a href="/docs/pages/demo.html">First run</a> for both demo paths.</li>
+      </ul>
+
+      <h2>Key files (quick reference)</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>Files</th></tr></thead>
+        <tbody>
+          <tr><td>FE</td><td><code>proxy.ts</code>, <code>apiFetch.ts</code>, <code>loadMeContext.ts</code>, <code>api/auth/refresh-session/route.ts</code>, <code>resolveApiBase.ts</code>, <code>next.config.ts</code></td></tr>
+          <tr><td>BE auth</td><td><code>AuthRestApi</code>, <code>MeRestApi</code>, <code>TeamMembershipRestApi</code>, <code>AuthSessionService</code></td></tr>
+          <tr><td>BE security</td><td><code>JwtTokenFilter</code>, <code>AuthCookieResolver</code>, <code>TeamMembershipAuthorizationFilter</code>, <code>ActiveTeamContext</code></td></tr>
+        </tbody>
+      </table>
+
+      <p>Related: <a href="/docs/pages/decisions.html">Auth isolation decisions</a> · <a href="/docs/pages/schedulers.html">RefreshTokenCleanupJob</a> (04:30 UTC)</p>
+
+      <a class="back-app" href="/auth/login">Open login in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

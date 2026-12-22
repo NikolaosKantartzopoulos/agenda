@@ -1,0 +1,17 @@
+ALTER TABLE public.health_daily_logs
+    ADD COLUMN IF NOT EXISTS running_calories_burned INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS running_avg_speed NUMERIC(3, 1),
+    ADD COLUMN IF NOT EXISTS running_max_speed NUMERIC(3, 1),
+    ADD COLUMN IF NOT EXISTS running_avg_hr INTEGER,
+    ADD COLUMN IF NOT EXISTS running_max_hr INTEGER,
+    ADD COLUMN IF NOT EXISTS running_hr_zone_z1 SMALLINT,
+    ADD COLUMN IF NOT EXISTS running_hr_zone_z2 SMALLINT,
+    ADD COLUMN IF NOT EXISTS running_hr_zone_z3 SMALLINT,
+    ADD COLUMN IF NOT EXISTS running_hr_zone_z4 SMALLINT,
+    ADD COLUMN IF NOT EXISTS running_hr_zone_z5 SMALLINT,
+    ADD COLUMN IF NOT EXISTS running_moving_time INTERVAL,
+    ADD COLUMN IF NOT EXISTS running_total_time INTERVAL,
+    ADD COLUMN IF NOT EXISTS running_distance_km NUMERIC(5, 2),
+    ADD COLUMN IF NOT EXISTS running_elevation_gain INTEGER,
+    ADD COLUMN IF NOT EXISTS running_calories_per_min NUMERIC(4, 2),
+    ADD COLUMN IF NOT EXISTS running_route_description TEXT;

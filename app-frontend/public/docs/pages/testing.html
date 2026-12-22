@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testing &amp; QA — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="testing">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/backend.html">← Backend</a></p>
+      <h1>Testing &amp; QA</h1>
+      <p class="docs-lead">
+        A hobby project that grew into a portfolio demo — personal QA first, Spock unit tests and Testcontainers
+        integration tests where they earn their keep.
+      </p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 10 Testing</span>
+        <span class="study-tag">Spock</span>
+        <span class="study-tag">Testcontainers</span>
+      </div>
+
+      <h2>Automated verification</h2>
+      <p>GitHub Actions runs the Gradle build, PostgreSQL integration tests, frontend logic tests, TypeScript, the frontend build, and Compose validation. See <a href="/docs/pages/infrastructure.html">CI, releases, and deployment</a>.</p>
+
+      <h2>Codex feedback during finance edits</h2>
+      <p>After a relevant Codex patch, a local hook runs focused tests for the yearly finance export or transaction API client. <a href="/docs/pages/ai-workflows.html#finance-regression">See the regression replay and hook setup</a>.</p>
+
+      <h2>Unit tests (backend)</h2>
+      <table>
+        <thead><tr><th>Tool</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Spock 2.4</strong> (Groovy)</td><td>Readable specs — <code>*Spec.groovy</code> under <code>src/test/groovy/</code></td></tr>
+          <tr><td><strong>JUnit Platform</strong></td><td>Gradle + IDE test runner</td></tr>
+          <tr><td><strong>Mockito</strong></td><td>Mock repositories in validator specs (no Spring context)</td></tr>
+          <tr><td><strong>JaCoCo</strong></td><td>Coverage reports; optional <strong>80%</strong> line gate per enrolled module</td></tr>
+          <tr><td><strong>CodeNarc</strong></td><td>Light rules for test sources (<code>codenarc-test.groovy</code>)</td></tr>
+        </tbody>
+      </table>
+
+      <h3>What we unit test</h3>
+      <table>
+        <thead><tr><th>Layer</th><th>Test?</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>validator/</code></td><td>Yes</td><td>Mock repos; assert typed <code>{Domain}Exception</code> + error code</td></tr>
+          <tr><td>MapStruct <code>converter/</code></td><td>Yes</td><td>Instantiate <code>*ConverterImpl</code>; mapping and trim rules</td></tr>
+          <tr><td><code>service/</code></td><td>When non-trivial</td><td>Mock dependencies; orchestration invariants</td></tr>
+          <tr><td><code>*RestApi</code></td><td>Rarely</td><td>Thin controllers — cover via integration tests instead</td></tr>
+          <tr><td>JPA entities, DTOs, repos</td><td>No</td><td>Structure / Spring Data — excluded from coverage denominator</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Example — validator (Spock)</h3>
+      <pre><code>def "rejects duplicate display name"() {
+    when:
+    validator.validate(new UniqueCategoryDisplayNameContext(teamId, 'Groceries', null))
+
+    then:
+    1 * categoryRepo.existsByTeam_TeamIdAndDisplayNameIgnoreCase(teamId, 'Groceries') >> true
+    FinancesException ex = thrown()
+    ex.code == FinancesApplicationError.CATEGORY_ALREADY_EXISTS
+}</code></pre>
+
+      <h2>Integration tests (webapp)</h2>
+      <p>
+        Full-stack specs live in <code>app-backend/app-core/webapp/src/test/groovy/gr/rtlan/schedule/integration/</code>:
+        <strong>@SpringBootTest</strong>, <strong>MockMvc</strong>, and <strong>Testcontainers Postgres</strong>
+        (Flyway seed <code>V99__integration_test_seed.sql</code>, profile <code>test</code>).
+      </p>
+
+      <h3>Mini story — auth login (<code>AuthLoginIntegrationSpec</code>)</h3>
+      <p>
+        The spec boots Spring + a real Postgres container, POSTs <code>/api/v1/auth/login</code> with seeded credentials,
+        and asserts the response sets <strong>HttpOnly</strong> <code>access_token</code> and <code>refresh_token</code>
+        cookies — the same contract the Next.js login form relies on (<code>credentials: 'include'</code>).
+        It then GETs <code>/api/v1/auth/me/context</code> with those cookies and checks username and active team.
+        A second scenario expects <strong>401</strong> on wrong password; a third proves <strong>refresh rotation</strong>
+        still yields a valid session. That is the kind of test you add when cookie auth must not regress silently.
+      </p>
+
+      <h3>Mini story — finances CRUD (<code>FinancialTransactionIntegrationSpec</code>)</h3>
+      <p>
+        After login, the spec walks a vertical slice: create category → subcategory → budget entry → ongoing transaction,
+        update the amount, delete the row — all through REST with session cookies. One happy path through finances +
+        persistence without mocking the stack.
+      </p>
+
+      <h2>Frontend &amp; CI</h2>
+      <ul>
+        <li><strong>Frontend</strong> — no unit or e2e test suite yet; TypeScript + ESLint at build time</li>
+        <li><strong>CI</strong> (<code>.github/workflows/ci.yml</code>) — <code>./gradlew build</code> (unit tests + Checkstyle + CodeNarc); integration tests when <code>CI=true</code>; <code>npm run build</code> for the frontend</li>
+      </ul>
+
+      <h2>Commands</h2>
+      <table>
+        <thead><tr><th>Task</th><th>Command</th></tr></thead>
+        <tbody>
+          <tr><td>All backend unit tests</td><td><code>./gradlew test</code></td></tr>
+          <tr><td>Webapp integration tests</td><td><code>./gradlew :app-backend:app-core:webapp:integrationTest</code> (Docker)</td></tr>
+          <tr><td>Single module</td><td><code>./gradlew :app-backend:finances:finances-runtime:test</code></td></tr>
+          <tr><td>Coverage HTML</td><td><code>./gradlew :app-backend:finances:finances-runtime:jacocoTestReport</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2>JaCoCo rollout</h2>
+      <p>
+        Every module with <code>test.java-conventions</code> produces reports. Only modules listed in
+        <code>gradle/coverage.gradle</code> <code>coverageEnrolledModules</code> fail <code>check</code> below
+        <strong>80%</strong> line coverage on in-scope code (validators, services — not entities or REST shells).
+        Enroll module-by-module as specs land; finances is the first target.
+      </p>
+
+      <h2>Roadmap</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Backend unit tests (Spock)</td><td>In progress — validators/converters across domains</td></tr>
+          <tr><td>Integration tests (Testcontainers)</td><td>In progress — auth + finances in webapp</td></tr>
+          <tr><td>JaCoCo 80% gate</td><td>Wired — per-module enrollment</td></tr>
+          <tr><td>Frontend unit/e2e</td><td>Not started</td></tr>
+        </tbody>
+      </table>
+
+      <p>Related: <a href="/docs/pages/backend.html">Backend</a> · <a href="/docs/pages/gradle.html">Gradle &amp; build</a> · <a href="/docs/pages/roadmap.html">Trade-offs &amp; roadmap</a></p>
+
+      <a class="back-app" href="/auth/login">Open login in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

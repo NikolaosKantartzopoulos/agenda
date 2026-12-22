@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex &amp; LLM workflows — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="ai-workflows">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Codex &amp; LLM workflows</h1>
+      <p class="docs-lead">Codex runs targeted checks as I edit the code. In the app, structured prompts and JSON let users bring an external LLM into finance analysis and health logging.</p>
+
+      <h2 id="finance-regression">A €24 export put the Codex hook to the test</h2>
+      <p>I used a synthetic Groceries request to check that the export included a €24 March expense and excluded €10 of March income and an €8 April expense. The expected output was one row and a €24 total.</p>
+      <p>In a disposable checkout, a Codex patch deliberately let income into the export. The hook ran the focused tests and reported the failure. Reverting the patch triggered the hook again and all 18 tests passed. The test used simulated transaction responses, and the active-team filter was traced in backend source.</p>
+
+      <h2 id="backend-review">A Codex review found a leaky API boundary in Notes</h2>
+      <p>I used the backend module skill to review all nine feature modules against Finances. Notes exposed a persistence entity through its API interface. The follow-up moved the interface into <code>notes-api</code> and mapped mutations to a DTO that preserved the existing response fields. The skill now checks request validation, typed domain failures, and server-side logging against the <a href="/docs/pages/backend.html#error-contract">RFC 9457 error contract</a>.</p>
+
+      <h2 id="codex-setup">How Codex is wired</h2>
+      <table>
+        <thead><tr><th scope="col">Repository entry point</th><th scope="col">What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>AGENTS.md</code></td><td>Sets module conventions, active-team boundaries, local verification, and approval requirements for hosted operations.</td></tr>
+          <tr><td><code>.agents/skills/design-backend-module/SKILL.md</code></td><td>Guides implementation and review using the Finances API/runtime split, Gradle wiring, and shared error contract.</td></tr>
+          <tr><td><code>.agents/skills/review-finance-export/SKILL.md</code></td><td>Guides Codex from the pasted finance request through the transaction API and back to the exported JSON, with a synthetic fixture and focused checks.</td></tr>
+          <tr><td><code>.codex/hooks.json</code> and <code>.codex/hooks/check-finance-export.mjs</code></td><td>A trusted <code>PostToolUse</code> hook checks the paths touched by <code>apply_patch</code> and runs the matching frontend tests. It reports failures or missing TypeScript and stays quiet on success.</td></tr>
+          <tr><td><code>.codex/rules/portfolio-agenda.rules</code></td><td>Prompts for approval when a matching direct <code>git push</code> is requested outside the sandbox.</td></tr>
+        </tbody>
+      </table>
+      <p>Open the checkout as a trusted Codex project and review the hook before approving it in <code>/hooks</code>. Try this prompt from the repository root.</p>
+      <pre><code>Use $review-finance-export to trace the synthetic March Groceries request in
+docs/finance-transaction-export.md. Show where the active team and transaction
+kind are enforced, where income is excluded, and run the focused frontend tests.</code></pre>
+      <p>The hook gives feedback during an edit. <a href="/docs/pages/testing.html">Frontend CI</a> runs the test suite independently of the editor or edit method.</p>
+
+      <h2 id="llm-workflows">How users bring an LLM into the app</h2>
+      <p>Users decide what to share, run the prompts in an external model, and paste structured output back into Agenda. The browser parses the response and sends ordinary authenticated requests to the Agenda backend. Any model calls happen in the external tool.</p>
+      <ul>
+        <li><strong>Finance analysis.</strong> The yearly comparison page packages expense comparisons for copy or download. A pasted follow-up can request transactions by category, month, and kind. The server scopes reads to the active team, then the browser applies the export filters and builds a new JSON package. <a href="/docs/pages/modules/finances.html#llm-export">Finance export wiring</a></li>
+        <li><strong>Health logging.</strong> Copy a prompt for a health log or activity and paste the resulting JSON for Agenda to normalize and save on submission. For a food entry update, review and edit the parsed draft before saving. <a href="/docs/pages/modules/health.html#llm-import">Health import wiring</a></li>
+      </ul>
+
+      <a class="back-app" href="/docs/index.html">← Back to documentation</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

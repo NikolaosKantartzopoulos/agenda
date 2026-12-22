@@ -1,0 +1,8 @@
+plugins {
+    id 'module.java-conventions'
+}
+
+dependencies {
+    implementation libs.springdoc.openapi.ui
+    implementation libs.spring.boot.validation  // For @Valid on DTOs
+}

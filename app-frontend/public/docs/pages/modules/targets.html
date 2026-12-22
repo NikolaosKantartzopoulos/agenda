@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Targets module — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="module-targets">
+  <div class="docs-layout">
+    <aside class="docs-sidebar"><div class="docs-sidebar-brand"><a href="/docs/index.html">Agenda</a><span>Portfolio Agenda</span></div><nav class="docs-nav" id="docs-nav"></nav></aside>
+    <main class="docs-main">
+      <p><a href="/docs/pages/product.html">← Product domains</a></p>
+      <h1>Targets module</h1>
+      <p class="docs-lead">Team goals with success dates, failure tracking, and reports.</p>
+      <div class="study-tags">
+        <span class="study-tag">Ch. 5 REST</span>
+        <span class="study-tag">Ch. 12 JSON columns</span>
+      </div>
+
+      <h2>What it does</h2>
+      <p>Create and track targets per team member, mark success/failure, filter completed/failed lists, generate last-month completion report.</p>
+
+      <h2>Backend wiring</h2>
+      <ul>
+        <li><code>TargetsApi</code> → <code>TargetServiceImpl</code></li>
+        <li><code>TargetQueryRestApi</code> + <code>TargetCommandRestApi</code></li>
+        <li>Prefix: <code>/api/v1/targets/…</code></li>
+        <li><code>success_dates</code> stores completion dates as JSON. <code>failed_at</code> records when the target failed.</li>
+      </ul>
+
+      <h2>Frontend wiring</h2>
+      <ul>
+        <li>Routes: <code>/targets</code>, create, <code>[targetId]</code>, completed/failed, last-month report</li>
+        <li>Client: <code>targets/_api/targets-client.ts</code></li>
+        <li>Errors: <code>targetsErrors.ts</code></li>
+      </ul>
+
+      <h2>Database</h2>
+      <p><code>targets</code> — <code>team_id</code>, <code>username</code>, status fields, JSON success dates.</p>
+
+      <a class="back-app" href="/targets">Open Targets in app →</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>

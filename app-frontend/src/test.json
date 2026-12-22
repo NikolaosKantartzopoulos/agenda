@@ -1,0 +1,12 @@
+{
+    "budgetEntryId1": {
+        "expectedYearlyAccordingToBudget": 10000,
+        "projectedYearlyAccordingToBudget": 12000,
+        "projectedToExpectedRatio": 1.2,
+        "category": {
+            "id": "categoryId1",
+            "displayName": "Groceries",
+            "hexColor": "#FF5733"
+        }
+    }
+}

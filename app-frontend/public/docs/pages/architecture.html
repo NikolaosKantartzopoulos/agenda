@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture — Agenda docs</title>
+  <link rel="stylesheet" href="/docs/assets/docs.css">
+</head>
+<body data-page="architecture">
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="docs-sidebar-brand">
+        <a href="/docs/index.html">Agenda</a>
+        <span>Portfolio Agenda</span>
+      </div>
+      <nav class="docs-nav" id="docs-nav"></nav>
+    </aside>
+    <main class="docs-main">
+      <h1>Architecture</h1>
+      <p class="docs-lead">Monorepo structure and how a request flows from browser to database.</p>
+
+      <h2>High-level diagram</h2>
+      <div class="flow">Browser (Next.js)
+    │  cookies: access_token, refresh_token
+    ▼
+/api/v1/...  ──►  Spring Boot (single JAR: webapp)
+                    │
+                    ├── JwtTokenFilter + ActiveTeamContext
+                    ├── *RestApi  (HTTP adapters)
+                    ├── *ApiImpl  (implements *Api)
+                    ├── *Service  (business logic)
+                    └── JPA repos  ──►  PostgreSQL (schema managed by Flyway)</div>
+
+      <h2>Backend module pattern</h2>
+      <p>Every product domain uses two Gradle modules:</p>
+      <table>
+        <thead><tr><th>Suffix</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td><code>*-api</code></td><td>Interfaces (<code>*Api</code>), DTOs, validation — no web or JPA</td></tr>
+          <tr><td><code>*-runtime</code></td><td><code>*RestApi</code>, <code>*ApiImpl</code>, services, entities, repositories</td></tr>
+        </tbody>
+      </table>
+      <p>Example path: <code>BudgetEntryRestApi</code> → <code>BudgetEntryApi</code> → <code>BudgetEntryApiImpl</code> → <code>BudgetEntryServiceImpl</code>.</p>
+
+      <h2>Shared platform (<code>app-core</code>)</h2>
+      <ul>
+        <li><strong>webapp</strong> — Spring Boot entry, wires all domains</li>
+        <li><strong>commons</strong> — RFC 9457 error envelope (<code>ProblemDetail</code>), global exception handler, trace IDs</li>
+        <li><strong>database</strong> — Flyway schema migrations</li>
+        <li><strong>schedulers</strong> — scheduled calendar email and maintenance jobs</li>
+        <li><strong>auth-api / auth-runtime</strong> — JWT, teams, active team, metrics filter</li>
+      </ul>
+
+      <h2>Frontend structure</h2>
+      <p>Next.js App Router: <code>(public)/</code> for login, <code>(protected)/</code> per domain mirroring backend modules. Shared client in <code>src/lib/</code> (<code>apiFetch</code>, auth, error mappers).</p>
+
+      <h2>Deployment</h2>
+      <p>Docker Compose runs Next.js, Spring Boot, and PostgreSQL. <a href="/docs/pages/infrastructure.html">Build or deploy the stack</a>.</p>
+
+      <p>Detail: <a href="/docs/pages/backend.html">Backend</a> · <a href="/docs/pages/gradle.html">Gradle &amp; build</a> · <a href="/docs/pages/observability.html">Observability</a> · <a href="/docs/pages/schedulers.html">Schedulers</a> · <a href="/docs/pages/frontend.html">Frontend</a> · <a href="/docs/pages/infrastructure.html">Infrastructure</a> · <a href="/docs/pages/data-model.html">Data model</a></p>
+
+      <a class="back-app" href="/">← Back to the app</a>
+    </main>
+  </div>
+  <script src="/docs/assets/nav.js"></script>
+</body>
+</html>
